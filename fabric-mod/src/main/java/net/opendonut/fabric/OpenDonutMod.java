@@ -48,7 +48,17 @@ public final class OpenDonutMod implements ModInitializer {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("OpenDonut");
 
-	private OpenDonutBackend backend;
+	private static OpenDonutBackend backend;
+
+	/**
+	 * The running backend, for hooks that live outside this class's registration scope (the command mixin,
+	 * whose package cannot see a package-private member).
+	 *
+	 * @return the backend, or {@code null} when the mod is inert or the server is still starting
+	 */
+	public static OpenDonutBackend current() {
+		return backend;
+	}
 
 	@Override
 	public void onInitialize() {

@@ -665,6 +665,11 @@ public final class OpenDonutVelocityPlugin {
 			case BridgeMessage.PlayerList list -> logger.warn(
 					"OpenDonut: backend '{}' sent a PLAYER_LIST; only the proxy pushes the network player "
 							+ "list. Ignoring it.", connection.getServerInfo().getName());
+			case BridgeMessage.CommandExecution execution ->
+					handleCommandExecution(connection, execution);
+			case BridgeMessage.CommandResult result -> handleCommandResult(connection, result);
+			case BridgeMessage.PositionQuery query -> handlePositionQuery(query);
+			case BridgeMessage.PositionResponse response -> handlePositionResponse(response);
 		}
 	}
 
@@ -871,6 +876,110 @@ public final class OpenDonutVelocityPlugin {
 		}
 		logger.debug("OpenDonut: pushed the player list ({} player(s)) to {} backend connection(s)",
 				entries.size(), sent);
+	}
+
+	/**
+	 * Relays a player command to the backend the named target is on.
+	 *
+	 * <p>The sending backend already decided the command belongs elsewhere (it matched a remote tab entry);
+	 * this side only resolves <em>which</em> backend from its own, current player list — the one authority
+	 * on who is where. The first command token that names somebody other than the sender wins.
+	 *
+	 * @param connection the backend connection the relay arrived through
+	 * @param execution the command
+	 */
+	private void handleCommandExecution(ServerConnection connection, BridgeMessage.CommandExecution execution) {
+		if (!active) {
+			return;
+		}
+		String senderName = execution.senderName();
+		String targetServer = null;
+		for (String token : execution.commandLine().split("\\s+")) {
+			if (token.isEmpty() || token.startsWith("@") || token.equalsIgnoreCase(senderName)) {
+				continue;
+			}
+			for (Player online : server.getAllPlayers()) {
+				if (online.getUsername().equalsIgnoreCase(token)) {
+					Optional<ServerConnection> current = online.getCurrentServer();
+					if (current.isPresent()
+							&& !current.get().getServerInfo().getName().equals(connection.getServerInfo().getName())) {
+						targetServer = current.get().getServerInfo().getName();
+					}
+					break;
+				}
+			}
+			if (targetServer != null) {
+				break;
+			}
+		}
+		if (targetServer == null) {
+			// The target moved or logged off between the sending backend's check and now.
+			sendTo(connection, new BridgeMessage.CommandResult(execution.senderId(),
+					List.of("That player is not online any more.")));
+			return;
+		}
+		String destination = targetServer;
+		for (Player online : server.getAllPlayers()) {
+			online.getCurrentServer()
+					.filter(current -> current.getServerInfo().getName().equals(destination))
+					.ifPresent(current -> sendTo(current, execution));
+		}
+		logger.info("OpenDonut: relayed '{}' from {} on '{}' to the backend of their target",
+				execution.commandLine(), senderName, connection.getServerInfo().getName());
+	}
+
+	/**
+	 * Routes the output of a relayed command back to the player who issued it.
+	 *
+	 * @param connection the backend connection the result arrived through
+	 * @param result the result
+	 */
+	private void handleCommandResult(ServerConnection connection, BridgeMessage.CommandResult result) {
+		if (!active) {
+			return;
+		}
+		for (Player online : server.getAllPlayers()) {
+			online.getCurrentServer()
+					.filter(current -> current.getServerInfo().getName()
+							.equals(connection.getServerInfo().getName()))
+					.ifPresent(current -> sendTo(current, result));
+		}
+	}
+
+	/**
+	 * Forwards a "where is this player?" query to the backend that player is on.
+	 *
+	 * @param query the query
+	 */
+	private void handlePositionQuery(BridgeMessage.PositionQuery query) {
+		if (!active) {
+			return;
+		}
+		for (Player online : server.getAllPlayers()) {
+			if (!online.getUsername().equalsIgnoreCase(query.targetName())) {
+				continue;
+			}
+			Optional<ServerConnection> current = online.getCurrentServer();
+			if (current.isPresent()) {
+				sendTo(current.get(), query);
+			}
+			return;
+		}
+		logger.debug("OpenDonut: a position query for '{}' found nobody to ask", query.targetName());
+	}
+
+	/**
+	 * Routes an answered position query back to the backend of the player who asked.
+	 *
+	 * @param response the answer
+	 */
+	private void handlePositionResponse(BridgeMessage.PositionResponse response) {
+		if (!active) {
+			return;
+		}
+		for (Player online : server.getAllPlayers()) {
+			online.getCurrentServer().ifPresent(current -> sendTo(current, response));
+		}
 	}
 
 	/**
@@ -1605,8 +1714,10 @@ public final class OpenDonutVelocityPlugin {
 		}
 		flushes.remove(event.getPlayer().getUniqueId());
 		leaseHolders.remove(event.getPlayer().getUniqueId());
-		// The player left the network: every backend's tab list must drop them.
+		// The player left the network: every backend's tab list must drop them, and the routing memory
+		// must survive even a crash that follows immediately after.
 		pushPlayerList();
+		lastServers.flush();
 	}
 
 	/**

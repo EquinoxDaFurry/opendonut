@@ -19,6 +19,9 @@
       "net.opendonut.fabric.OpenDonutMod"
     ]
   },
+  "mixins": [
+    "opendonut.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "~${minecraft_version}",

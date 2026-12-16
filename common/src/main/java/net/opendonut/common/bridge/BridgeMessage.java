@@ -46,7 +46,9 @@ public sealed interface BridgeMessage
 		BridgeMessage.StatisticsLoadRequest, BridgeMessage.StatisticsLoadResponse,
 		BridgeMessage.StatisticsSaveRequest, BridgeMessage.StatisticsSaveResult,
 		BridgeMessage.SystemRelay, BridgeMessage.SystemBroadcast,
-		BridgeMessage.PlayerList {
+		BridgeMessage.PlayerList,
+		BridgeMessage.CommandExecution, BridgeMessage.CommandResult,
+		BridgeMessage.PositionQuery, BridgeMessage.PositionResponse {
 
 	/**
 	 * The wire type of this message.
@@ -1301,4 +1303,136 @@ public sealed interface BridgeMessage
 		}
 	}
 
+
+	/**
+	 * Backend to proxy, proxy to backend: a player command whose subject is on another backend.
+	 *
+	 * <p>The proxy resolves the named target from its own list and forwards the command to the backend
+	 * they are on, where it runs by the console. The lines it prints travel back as a
+	 * {@code CommandResult}, so a remote {@code /give} does not succeed in silence.
+	 *
+	 * @param senderId the player who issued the command
+	 * @param senderName the player's username, for the executing backend's log
+	 * @param commandLine the command as typed, without the leading slash
+	 */
+	record CommandExecution(UUID senderId, String senderName, String commandLine) implements BridgeMessage {
+
+		/** The most characters a relayed command may carry; vanilla commands are far shorter. */
+		public static final int MAX_COMMAND_CHARS = 1024;
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing or the command is too long
+		 */
+		public CommandExecution {
+			Objects.requireNonNull(senderId, "senderId");
+			Objects.requireNonNull(senderName, "senderName");
+			Objects.requireNonNull(commandLine, "commandLine");
+			if (commandLine.length() > MAX_COMMAND_CHARS) {
+				throw new IllegalArgumentException("a relayed command may carry at most " + MAX_COMMAND_CHARS
+						+ " characters, got " + commandLine.length());
+			}
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.COMMAND_EXECUTION;
+		}
+	}
+
+	/**
+	 * Backend to proxy, proxy to backend: the output of a relayed command, for the player who issued it.
+	 *
+	 * @param recipientId the player who issued the command
+	 * @param lines the lines the command printed, in order, as plain text
+	 */
+	record CommandResult(UUID recipientId, List<String> lines) implements BridgeMessage {
+
+		/** The most lines one result may carry; a runaway command is truncated rather than forwarded. */
+		public static final int MAX_LINES = 32;
+
+		/**
+		 * Validates the record and copies the list.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public CommandResult {
+			Objects.requireNonNull(recipientId, "recipientId");
+			Objects.requireNonNull(lines, "lines");
+			if (lines.size() > MAX_LINES) {
+				lines = List.copyOf(lines.subList(0, MAX_LINES));
+			} else {
+				lines = List.copyOf(lines);
+			}
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.COMMAND_RESULT;
+		}
+	}
+
+	/**
+	 * Backend to proxy: where does this player stand? The first half of a cross-server {@code /tp}.
+	 *
+	 * @param querierId the player who wants to teleport
+	 * @param targetName the player they want to teleport to
+	 */
+	record PositionQuery(UUID querierId, String targetName) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public PositionQuery {
+			Objects.requireNonNull(querierId, "querierId");
+			Objects.requireNonNull(targetName, "targetName");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.POSITION_QUERY;
+		}
+	}
+
+	/**
+	 * Proxy to backend: the queried player's exact position, answered by their own backend.
+	 *
+	 * @param targetPlayerId the player the query was about
+	 * @param targetName their username
+	 * @param x the target's global block X
+	 * @param y the target's Y
+	 * @param z the target's global block Z
+	 * @param yaw their yaw
+	 * @param pitch their pitch
+	 * @param dimension the dimension they stand in, as a registry id
+	 */
+	record PositionResponse(
+			UUID targetPlayerId,
+			String targetName,
+			int x,
+			int y,
+			int z,
+			float yaw,
+			float pitch,
+			String dimension) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public PositionResponse {
+			Objects.requireNonNull(targetPlayerId, "targetPlayerId");
+			Objects.requireNonNull(targetName, "targetName");
+			Objects.requireNonNull(dimension, "dimension");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.POSITION_RESPONSE;
+		}
+	}
 }

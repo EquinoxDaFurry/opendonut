@@ -113,6 +113,7 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	private ChatSync chatSync;
 	private SystemMessageSync systemMessageSync;
 	private TabListSync tabListSync;
+	private CommandRelay commandRelay;
 	private Optional<BorderParticles> borderParticles = Optional.empty();
 	/**
 	 * Players this backend has asked the proxy to move away, keyed by id: their vanilla "left the game"
@@ -232,6 +233,10 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		// Tab-list sync only needs the bridge: knowing who is on the network is core one-world behaviour,
 		// not an opt-in extra.
 		backend.tabListSync = TabListSync.create(server, backend.bridge, logger).orElse(null);
+		// The command relay rides on the tab list (it is what names remote players) and on the transfer
+		// machinery for /tp.
+		backend.commandRelay = CommandRelay.create(
+				server, backend.bridge, backend.tabListSync, backend, logger).orElse(null);
 		backend.borderParticles = BorderParticles.create(config.borderParticles(), logger);
 		// The full "who am I and where am I" summary is logged by completeStartup, once the world is known.
 		return Optional.of(backend);
@@ -545,6 +550,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		// Statistics likewise, right after the advancement request.
 		if (statisticsSync != null) {
 			statisticsSync.onPlayerJoin(player);
+		}
+		if (tabListSync != null) {
+			tabListSync.onPlayerJoin(player);
 		}
 		if (containment != null) {
 			containment.onPlayerJoin(player);
@@ -1207,6 +1215,17 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		return Optional.ofNullable(tabListSync);
 	}
 
+	/**
+	 * A player issued a command: the command relay decides whether it belongs on another backend.
+	 *
+	 * @param sender the player
+	 * @param command the command as typed
+	 * @return {@code true} when this backend will not execute it
+	 */
+	public boolean onPlayerCommand(ServerPlayer sender, String command) {
+		return commandRelay != null && commandRelay.onPlayerCommand(sender, command);
+	}
+
 	@Override
 	public void onChatBroadcast(BridgeMessage.ChatBroadcast broadcast) {
 		if (chatSync != null) {
@@ -1239,6 +1258,34 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	public void onPlayerList(BridgeMessage.PlayerList list) {
 		if (tabListSync != null) {
 			tabListSync.onPlayerList(list);
+		}
+	}
+
+	@Override
+	public void onCommandExecution(BridgeMessage.CommandExecution execution) {
+		if (commandRelay != null) {
+			commandRelay.onCommandExecution(execution);
+		}
+	}
+
+	@Override
+	public void onCommandResult(BridgeMessage.CommandResult result) {
+		if (commandRelay != null) {
+			commandRelay.onCommandResult(result);
+		}
+	}
+
+	@Override
+	public void onPositionQuery(BridgeMessage.PositionQuery query) {
+		if (commandRelay != null) {
+			commandRelay.onPositionQuery(query);
+		}
+	}
+
+	@Override
+	public void onPositionResponse(BridgeMessage.PositionResponse response) {
+		if (commandRelay != null) {
+			commandRelay.onPositionResponse(response);
 		}
 	}
 
@@ -1533,6 +1580,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 				.append(System.lineSeparator());
 		out.append("  tab list    : ")
 				.append(tabListSync == null ? "disabled (bridge down)" : tabListSync.describe())
+				.append(System.lineSeparator());
+		out.append("  commands    : ")
+				.append(commandRelay == null ? "disabled (bridge down)" : commandRelay.describe())
 				.append(System.lineSeparator());
 		bridge().ifPresent(b -> out.append("  bridge      : ").append(b.sentFrames()).append(" sent, ")
 				.append(b.receivedFrames()).append(" received, ").append(b.rejectedFrames())

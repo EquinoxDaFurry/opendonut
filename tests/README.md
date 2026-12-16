@@ -208,6 +208,21 @@ anti-oscillation margin, and the failure policy.
 | 51 | Earn an advancement on `west` with the second player on `east` | The advancement announcement line appears on `east` as well |
 | 52 | Log out and back in a few times | No message storms: each join/leave line appears exactly once per backend, and a relayed line never triggers another relay (the display guard) |
 
+### Checklist: cross-server commands (no config; wire ids 30–31)
+
+| # | Do this | Expect |
+|---|---|---|
+| 53 | With player A on `west` and B on `east`, run `/give B diamond 5` as A | A sees `Gave 5 [Diamond] to B` (relayed output), B has the diamonds, and the `west` log says `ran '/give B diamond 5' which targets B on another backend; routed it there` while `east` says `ran ... for A from another backend` |
+| 54 | Run `/kick B` as A | B is kicked from the network, and A sees the kick feedback |
+| 55 | Run `/give @p diamond` as A | Nothing is routed (selectors never match); the command acts locally as vanilla would |
+
+### Checklist: cross-server teleport (`/tp <player>`; wire ids 32–33)
+
+| # | Do this | Expect |
+|---|---|---|
+| 56 | As A on `west`, run `/tp B` where B stands on `east` in the nether | A transfers to `east`, arrives at B's exact coordinates **in the nether**, and no join/leave chatter announces it |
+| 57 | As A, run `/tp B` when B is offline | Vanilla's own "no targets" error — nothing is routed |
+
 ### What a boundary crossing should look like
 
 Backend `west`:

@@ -306,6 +306,10 @@ Design notes:
 | `SYSTEM_RELAY` | backend → proxy | "This vanilla system message was broadcast here" — join/leave lines, death messages and advancement announcements, as JSON components |
 | `SYSTEM_BROADCAST` | proxy → backend | "Show this system message locally" — sent to every backend except the source, which already showed it the vanilla way |
 | `PLAYER_LIST` | proxy → backend | "This is everyone on the network" — pushed after every membership change and after a HELLO_ACK, reconciled into the tab list so remote players appear with name and skin |
+| `COMMAND_EXECUTION` | backend → proxy → backend | "Run this command where this player is" — a player command whose subject is elsewhere, executed by the remote console |
+| `COMMAND_RESULT` | backend → proxy → backend | "Show the issuer of a relayed command these lines" — the remote execution's output, returned as system messages |
+| `POSITION_QUERY` | backend → proxy | "Where is this player, exactly?" — the first half of a cross-server /tp |
+| `POSITION_RESPONSE` | proxy → backend | "The player you asked about stands here" — coordinates, rotation and dimension, answered by the target's own backend; the transfer itself is then an ordinary one |
 
 The two worlds are separate folders with the same seed, so terrain matches across a boundary but player-built
 blocks do not. A nether portal whose linked far side falls in another region (possible because vanilla searches
@@ -453,6 +457,8 @@ current state, not a promise:
 | Statistics | **Synchronised** under the same switch | The `players/stats/<uuid>.json` blob travels separately (ids 23–26), applied to the live counters so the next save builds on it |
 | Join/leave lines, death messages, advancement announcements | **Relayed** when `chat.enabled: true` | Vanilla's own system messages, carried as JSON components (ids 27–28); the join/leave lines a transfer itself generates are silenced at the source, not relayed |
 | Tab list | **Synchronised** | The proxy pushes the network player list (ids 29) after every membership change; remote players appear in TAB with name and skin |
+| Commands naming a remote player | **Routed** (ids 30–31) | A command whose subject is on another backend runs there by console, and its output is shown to the issuer; sender-relative commands are refused with a hint instead |
+| `/tp <player>` across servers | **Works** (ids 32–33) | A cross-server teleport to another player, built from an ordinary transfer to that player's coordinates and dimension |
 | World time | **Synchronised** when `time.enabled: true` | One authority backend; the proxy pushes its clock to the rest (ids 11–12) |
 | Chat | **Relayed** when `chat.enabled: true` | Plain text only, shown unsigned; signatures never forwarded (ids 21–22) |
 | Game mode | **Synchronised** under the same switch | Part of the snapshot; the destination's vanilla loader applies it and tells the client |

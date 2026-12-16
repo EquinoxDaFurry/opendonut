@@ -16,7 +16,6 @@ import com.google.gson.JsonParser;
 
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -392,14 +391,15 @@ final class StatisticsSync {
 	/**
 	 * Resolves a custom statistic id ({@code "minecraft:deaths"} and friends) to the element the custom
 	 * stat type is keyed by — which in this version is the id itself ({@code Stats.CUSTOM} is a
-	 * {@code StatType<Identifier>}). The dedicated registry is the membership check, so an id this server
-	 * does not register resolves to nothing and is skipped rather than throwing inside the stat type.
+	 * {@code StatType<Identifier>}). The membership test mirrors exactly what {@code StatType.get} will
+	 * do internally ({@code getRegistry().getKey(element)}), so an id the stat type cannot name resolves
+	 * to nothing here and is skipped rather than throwing inside the stat type.
 	 *
 	 * @param id the stat id from the payload
-	 * @return the id, or {@code null} when this build does not know it
+	 * @return the id, or {@code null} when this stat type does not know it
 	 */
 	private static Identifier knownCustomStat(Identifier id) {
-		return BuiltInRegistries.CUSTOM_STAT.get(id).isPresent() ? id : null;
+		return Stats.CUSTOM.getRegistry().getKey(id) != null ? id : null;
 	}
 
 	/**

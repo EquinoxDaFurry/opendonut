@@ -339,6 +339,48 @@ class BridgeCodecTest {
 		}
 
 		@Test
+		@DisplayName("command relay messages survive a round trip")
+		void commandRelayMessages() {
+			UUID playerId = UUID.randomUUID();
+			BridgeMessage.CommandExecution execution =
+					new BridgeMessage.CommandExecution(playerId, "Steve", "give Alex diamond 64");
+			assertEquals(execution, decodeOrFail(
+					BridgeCodec.encode(execution, SECRET, NOW, BridgeCodec.randomNonce()), SECRET,
+					new NonceCache()));
+
+			BridgeMessage.CommandResult empty = new BridgeMessage.CommandResult(playerId, List.of());
+			assertEquals(empty, decodeOrFail(
+					BridgeCodec.encode(empty, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.CommandResult lines =
+					new BridgeMessage.CommandResult(playerId, List.of("Gave 64 [Diamond] to Alex"));
+			assertEquals(lines, decodeOrFail(
+					BridgeCodec.encode(lines, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.PositionQuery query = new BridgeMessage.PositionQuery(playerId, "Alex");
+			assertEquals(query, decodeOrFail(
+					BridgeCodec.encode(query, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.PositionResponse response = new BridgeMessage.PositionResponse(
+					UUID.randomUUID(), "Alex", 12, -5, 340, 90.0f, -12.5f, "minecraft:the_nether");
+			assertEquals(response, decodeOrFail(
+					BridgeCodec.encode(response, SECRET, NOW, BridgeCodec.randomNonce()), SECRET,
+					new NonceCache()));
+		}
+
+		@Test
+		@DisplayName("a runon command result is truncated at the line cap, never silently over the wire")
+		void commandResultCapped() {
+			List<String> tooMany = new java.util.ArrayList<>();
+			for (int i = 0; i < BridgeMessage.CommandResult.MAX_LINES + 10; i++) {
+				tooMany.add("line " + i);
+			}
+			BridgeMessage.CommandResult result = new BridgeMessage.CommandResult(UUID.randomUUID(), tooMany);
+			assertEquals(BridgeMessage.CommandResult.MAX_LINES, result.lines().size(),
+					"the record itself bounds the list, so every implementation agrees");
+		}
+
+		@Test
 		@DisplayName("CHAT_RELAY / CHAT_BROADCAST survive a round trip with unicode content")
 		void chatMessages() {
 			UUID senderId = UUID.randomUUID();

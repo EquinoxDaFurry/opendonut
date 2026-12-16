@@ -57,6 +57,13 @@ prove who they are (world name, seed, region, version) before they receive anyon
 - **Cross-server chat** — chat on one backend is relayed to the others as plain text. Off by default.
 - **Cross-server announcements** — with the chat relay on, join and leave lines, death messages and
   advancement announcements are shown on every backend, so the network reads as one server.
+- **Cross-server commands** — a command that names a player on another backend runs there, and its output
+  comes back to you: `/give <name> diamond` works no matter where they're standing.
+- **Cross-server teleport** — `/tp <player>` takes you to another player, wherever on the network they
+  are, at their exact position and dimension.
+- **Synchronised tab list** — the players on other backends show up in TAB, with name and skin.
+- **Silent borders** — walking across a region boundary announces nothing; it feels like walking, not
+  like joining a server.
 - **Hard region containment** — a backend never lets its neighbour's land become real: no mob spawning or
   chunk loading past the border, no block interaction outside the region, and dropped items are pushed
   back inside. On by default.

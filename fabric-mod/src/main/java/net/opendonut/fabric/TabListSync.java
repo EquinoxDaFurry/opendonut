@@ -107,8 +107,13 @@ final class TabListSync {
 		}
 
 		List<UUID> toRemove = new ArrayList<>();
-		for (UUID tracked : remoteEntries.keySet()) {
-			if (!desired.containsKey(tracked)) {
+		for (UUID tracked : new ArrayList<>(remoteEntries.keySet())) {
+			if (local.contains(tracked)) {
+				// This player is a real entity on this backend now (they transferred in). Their tab entry
+				// is the real one; sending a REMOVE would make every client despawn their body — the
+				// classic "player went invisible" bug. Drop the fake entry silently instead.
+				remoteEntries.remove(tracked);
+			} else if (!desired.containsKey(tracked)) {
 				toRemove.add(tracked);
 			}
 		}
@@ -150,6 +155,20 @@ final class TabListSync {
 		} else {
 			logger.info("OpenDonut: tab list reconciled — {} added, {} removed, {} remote player(s) shown",
 					toAdd.size(), toRemove.size(), remoteEntries.size());
+		}
+	}
+
+	/**
+	 * A player finished joining this backend: drop any fake entry for them silently. They are a real
+	 * entity here now; the push that removes them from the remote set may still be in flight, and the
+	 * local check in {@link #onPlayerList} covers it — this is the belt to that brace.
+	 *
+	 * @param player the player
+	 */
+	void onPlayerJoin(ServerPlayer player) {
+		if (remoteEntries.remove(player.getUUID()) != null) {
+			logger.debug("OpenDonut: dropped the remote tab entry of {} — they are real on this backend now",
+					player.getName().getString());
 		}
 	}
 

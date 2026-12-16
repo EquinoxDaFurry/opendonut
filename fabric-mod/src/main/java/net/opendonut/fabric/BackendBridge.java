@@ -167,6 +167,34 @@ final class BackendBridge {
 		 * @param list the snapshot
 		 */
 		void onPlayerList(BridgeMessage.PlayerList list);
+
+		/**
+		 * The proxy routed a command here because its subject is on this backend.
+		 *
+		 * @param execution the command
+		 */
+		void onCommandExecution(BridgeMessage.CommandExecution execution);
+
+		/**
+		 * The proxy routed a command's output back to the player who issued it, who is here.
+		 *
+		 * @param result the output lines
+		 */
+		void onCommandResult(BridgeMessage.CommandResult result);
+
+		/**
+		 * The proxy forwarded a "where is this player?" query whose subject is here.
+		 *
+		 * @param query the query
+		 */
+		void onPositionQuery(BridgeMessage.PositionQuery query);
+
+		/**
+		 * The proxy delivered a position answer to the backend of the player who asked.
+		 *
+		 * @param response the answer
+		 */
+		void onPositionResponse(BridgeMessage.PositionResponse response);
 	}
 
 	private final byte[] secret;
@@ -315,6 +343,10 @@ final class BackendBridge {
 			case BridgeMessage.StatisticsSaveResult result -> listener.onStatisticsSaveResult(result);
 			case BridgeMessage.SystemBroadcast broadcast -> listener.onSystemBroadcast(broadcast);
 			case BridgeMessage.PlayerList list -> listener.onPlayerList(list);
+			case BridgeMessage.CommandExecution execution -> listener.onCommandExecution(execution);
+			case BridgeMessage.CommandResult result -> listener.onCommandResult(result);
+			case BridgeMessage.PositionQuery query -> listener.onPositionQuery(query);
+			case BridgeMessage.PositionResponse response -> listener.onPositionResponse(response);
 			case BridgeMessage.StatisticsLoadRequest ignored -> logger.warn(
 					"OpenDonut: the proxy sent a STATISTICS_LOAD_REQUEST to a backend; only backends ask "
 							+ "for statistics. Ignoring it.");
@@ -510,6 +542,19 @@ final class BackendBridge {
 	static BridgeMessage.StatisticsSaveRequest statisticsSaveRequest(
 			UUID playerId, String serverId, long baseRevision, byte[] payload) {
 		return new BridgeMessage.StatisticsSaveRequest(playerId, serverId, baseRevision, payload);
+	}
+
+	/**
+	 * Builds a dimension report for a player who is not necessarily the one whose level is being reported —
+	 * used by the cross-server teleport, where the dimension that must travel with the transfer is the
+	 * <em>target's</em>, not the traveller's own.
+	 *
+	 * @param playerId the transfer the dimension belongs to
+	 * @param dimension the registry id of the level to arrive in
+	 * @return the message
+	 */
+	static BridgeMessage.TransferDimension dimensionFor(UUID playerId, String dimension) {
+		return new BridgeMessage.TransferDimension(playerId, dimension);
 	}
 
 	/**

@@ -275,7 +275,45 @@ public enum MessageType {
 	 * refuses this id cleanly with {@code UNKNOWN_MESSAGE_TYPE} and tab lists simply stay per-server, as
 	 * before.
 	 */
-	PLAYER_LIST(29);
+	PLAYER_LIST(29),
+
+	/**
+	 * Backend to proxy, proxy to backend. "Run this command line where this player is."
+	 *
+	 * <p>A player issued a command that targets somebody on another backend. The proxy resolves the named
+	 * target from its own player list and forwards the frame to the backend they are on, where it is
+	 * executed by the console. The originating backend never executes it — a consumed command is consumed.
+	 * Sender-relative commands ({@code /tp} and friends) are excluded on the sending side; the proxy trusts
+	 * that filter and re-resolves only the target's server.
+	 */
+	COMMAND_EXECUTION(30),
+
+	/**
+	 * Backend to proxy, proxy to backend. "Show the issuer of a relayed command these output lines."
+	 *
+	 * <p>The backend that executed a {@code COMMAND_EXECUTION} collects what the command printed and sends
+	 * it back; the proxy routes it to the issuer's current backend, where the lines are shown as system
+	 * messages. Without this, a remote {@code /give} would succeed silently and the sender would wonder.
+	 */
+	COMMAND_RESULT(31),
+
+	/**
+	 * Backend to proxy. "Where is this player, exactly?"
+	 *
+	 * <p>The first half of a cross-server {@code /tp}: the querying backend wants to transfer its player
+	 * to somebody on another backend, and only that player's own backend knows their coordinates. The proxy
+	 * forwards the query to the target's backend, which answers with a {@code POSITION_RESPONSE}.
+	 */
+	POSITION_QUERY(32),
+
+	/**
+	 * Proxy to backend. "The player you asked about stands here."
+	 *
+	 * <p>The coordinates, rotation and dimension of the queried player, answered by their own backend. The
+	 * querying backend uses them to ask for a normal transfer to that spot — the proxy still re-derives the
+	 * destination from its own table, so the answer cannot redirect a player anywhere unowned.
+	 */
+	POSITION_RESPONSE(33);
 
 	private final int wireId;
 

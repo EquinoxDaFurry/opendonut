@@ -513,6 +513,32 @@ public final class BridgeCodec {
 						out.writeUTF(entry.textures());
 					}
 				}
+				case BridgeMessage.CommandExecution execution -> {
+					writeUuid(out, execution.senderId());
+					out.writeUTF(execution.senderName());
+					out.writeUTF(execution.commandLine());
+				}
+				case BridgeMessage.CommandResult result -> {
+					writeUuid(out, result.recipientId());
+					out.writeInt(result.lines().size());
+					for (String line : result.lines()) {
+						out.writeUTF(line);
+					}
+				}
+				case BridgeMessage.PositionQuery query -> {
+					writeUuid(out, query.querierId());
+					out.writeUTF(query.targetName());
+				}
+				case BridgeMessage.PositionResponse response -> {
+					writeUuid(out, response.targetPlayerId());
+					out.writeUTF(response.targetName());
+					out.writeInt(response.x());
+					out.writeInt(response.y());
+					out.writeInt(response.z());
+					out.writeFloat(response.yaw());
+					out.writeFloat(response.pitch());
+					out.writeUTF(response.dimension());
+				}
 			}
 			out.flush();
 			return buffer.toByteArray();
@@ -599,6 +625,25 @@ public final class BridgeCodec {
 				}
 				yield new BridgeMessage.PlayerList(entries);
 			}
+			case COMMAND_EXECUTION -> new BridgeMessage.CommandExecution(
+					readUuid(in), in.readUTF(), in.readUTF());
+			case COMMAND_RESULT -> {
+				UUID recipientId = readUuid(in);
+				int count = in.readInt();
+				if (count < 0 || count > BridgeMessage.CommandResult.MAX_LINES) {
+					throw new IOException("frame declares " + count + " result lines but at most "
+							+ BridgeMessage.CommandResult.MAX_LINES + " are allowed");
+				}
+				List<String> lines = new ArrayList<>(count);
+				for (int i = 0; i < count; i++) {
+					lines.add(in.readUTF());
+				}
+				yield new BridgeMessage.CommandResult(recipientId, lines);
+			}
+			case POSITION_QUERY -> new BridgeMessage.PositionQuery(readUuid(in), in.readUTF());
+			case POSITION_RESPONSE -> new BridgeMessage.PositionResponse(
+					readUuid(in), in.readUTF(), in.readInt(), in.readInt(), in.readInt(),
+					in.readFloat(), in.readFloat(), in.readUTF());
 		};
 	}
 

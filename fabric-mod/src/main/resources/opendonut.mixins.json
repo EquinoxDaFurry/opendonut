@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "net.opendonut.fabric.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "server": [
+    "CommandsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
