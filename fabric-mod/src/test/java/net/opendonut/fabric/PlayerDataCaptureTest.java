@@ -181,15 +181,17 @@ class PlayerDataCaptureTest {
 		}
 
 		@Test
-		@DisplayName("the NOT_SYNCED list covers position, dimension and entity references")
+		@DisplayName("the NOT_SYNCED list covers position, dimension and entity references, but not game mode")
 		void blacklistCoversTheDangerousKeys() {
 			List<String> required = List.of(
 					"Pos", "Rotation", "Motion", "Dimension", "PortalCooldown",
-					"playerGameType", "vehicle", "Passengers", "UUID");
+					"vehicle", "Passengers", "UUID");
 			for (String key : required) {
 				assertTrue(PlayerDataCapture.NOT_SYNCED.contains(key),
 						"NOT_SYNCED must contain '" + key + "'");
 			}
+			assertFalse(PlayerDataCapture.NOT_SYNCED.contains("playerGameType"),
+					"game mode must travel: a player in creative stays in creative across a boundary");
 			assertTrue(PlayerDataCapture.NOT_SYNCED.size() >= 10,
 					"the blacklist should be explicit and generous, not a token list");
 		}

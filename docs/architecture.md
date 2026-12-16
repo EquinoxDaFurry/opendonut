@@ -455,7 +455,7 @@ current state, not a promise:
 | Tab list | **Synchronised** | The proxy pushes the network player list (ids 29) after every membership change; remote players appear in TAB with name and skin |
 | World time | **Synchronised** when `time.enabled: true` | One authority backend; the proxy pushes its clock to the rest (ids 11–12) |
 | Chat | **Relayed** when `chat.enabled: true` | Plain text only, shown unsigned; signatures never forwarded (ids 21–22) |
-| Game mode | Per-server | The destination's mode wins; the key is stripped from every snapshot |
+| Game mode | **Synchronised** under the same switch | Part of the snapshot; the destination's vanilla loader applies it and tells the client |
 | Respawn point, last death location | Per-server | Stripped from snapshots; a bed is only a bed on the server that saw it |
 | Statistics, scoreboards, teams, tags | Per-server | Not carried yet |
 | Vehicles and passengers | Per-server | Stripped from snapshots; entity transport is unbuilt |

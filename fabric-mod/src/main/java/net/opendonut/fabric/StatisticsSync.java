@@ -298,28 +298,47 @@ final class StatisticsSync {
 			HolderGetter<Item> items = server.registryAccess().lookupOrThrow(Registries.ITEM);
 			HolderGetter<EntityType<?>> entities = server.registryAccess().lookupOrThrow(Registries.ENTITY_TYPE);
 
-			applyGroup(player, groups, "minecraft:mined", Stats.BLOCK_MINED,
-					id -> element(blocks, Registries.BLOCK, id));
-			applyGroup(player, groups, "minecraft:crafted", Stats.ITEM_CRAFTED,
-					id -> element(items, Registries.ITEM, id));
-			applyGroup(player, groups, "minecraft:used", Stats.ITEM_USED,
-					id -> element(items, Registries.ITEM, id));
-			applyGroup(player, groups, "minecraft:broken", Stats.ITEM_BROKEN,
-					id -> element(items, Registries.ITEM, id));
-			applyGroup(player, groups, "minecraft:picked_up", Stats.ITEM_PICKED_UP,
-					id -> element(items, Registries.ITEM, id));
-			applyGroup(player, groups, "minecraft:dropped", Stats.ITEM_DROPPED,
-					id -> element(items, Registries.ITEM, id));
-			applyGroup(player, groups, "minecraft:killed", Stats.ENTITY_KILLED,
-					id -> element(entities, Registries.ENTITY_TYPE, id));
-			applyGroup(player, groups, "minecraft:killed_by", Stats.ENTITY_KILLED_BY,
-					id -> element(entities, Registries.ENTITY_TYPE, id));
-			applyGroup(player, groups, "minecraft:custom", Stats.CUSTOM, StatisticsSync::knownCustomStat);
+			// Each group is isolated: one statistic the parser cannot resolve must not cost the player the
+			// rest of their progress, and the file write still carries everything for the next login.
+			safely(player, "mined", () -> applyGroup(player, groups, "minecraft:mined", Stats.BLOCK_MINED,
+					id -> element(blocks, Registries.BLOCK, id)));
+			safely(player, "crafted", () -> applyGroup(player, groups, "minecraft:crafted", Stats.ITEM_CRAFTED,
+					id -> element(items, Registries.ITEM, id)));
+			safely(player, "used", () -> applyGroup(player, groups, "minecraft:used", Stats.ITEM_USED,
+					id -> element(items, Registries.ITEM, id)));
+			safely(player, "broken", () -> applyGroup(player, groups, "minecraft:broken", Stats.ITEM_BROKEN,
+					id -> element(items, Registries.ITEM, id)));
+			safely(player, "picked_up", () -> applyGroup(player, groups, "minecraft:picked_up",
+					Stats.ITEM_PICKED_UP, id -> element(items, Registries.ITEM, id)));
+			safely(player, "dropped", () -> applyGroup(player, groups, "minecraft:dropped", Stats.ITEM_DROPPED,
+					id -> element(items, Registries.ITEM, id)));
+			safely(player, "killed", () -> applyGroup(player, groups, "minecraft:killed", Stats.ENTITY_KILLED,
+					id -> element(entities, Registries.ENTITY_TYPE, id)));
+			safely(player, "killed_by", () -> applyGroup(player, groups, "minecraft:killed_by",
+					Stats.ENTITY_KILLED_BY, id -> element(entities, Registries.ENTITY_TYPE, id)));
+			safely(player, "custom", () -> applyGroup(player, groups, "minecraft:custom", Stats.CUSTOM,
+					StatisticsSync::knownCustomStat));
 		} catch (RuntimeException e) {
 			// A payload that is not the shape we expect must never break the join; the file write still
 			// carries it, so the progress is not lost — it applies at the next login instead.
 			logger.warn("OpenDonut: could not apply the stored statistics of {} to the live counters; they "
-					+ "will apply at the next login instead: {}", player.getName().getString(), e.toString());
+					+ "will apply at the next login instead", player.getName().getString(), e);
+		}
+	}
+
+	/**
+	 * Runs one group's apply, logging a failure with its stack trace instead of aborting the rest.
+	 *
+	 * @param player the player, for the log
+	 * @param group the group name, for the log
+	 * @param apply the group apply
+	 */
+	private void safely(ServerPlayer player, String group, Runnable apply) {
+		try {
+			apply.run();
+		} catch (RuntimeException e) {
+			logger.warn("OpenDonut: could not apply the '{}' statistics group of {}; the group applies at "
+					+ "the next login instead", group, player.getName().getString(), e);
 		}
 	}
 

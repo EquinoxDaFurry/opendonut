@@ -37,10 +37,10 @@ import net.minecraft.world.level.storage.TagValueOutput;
  *
  * <h2>What is stripped</h2>
  * {@link #NOT_SYNCED} is the explicit list of keys that must <em>not</em> move: position, rotation, motion,
- * dimension and portal cooldown (the proxy places the player; a dimension must never cross), game mode (the
- * destination server's own mode wins), vehicles and passengers (entity transport is a separate, unbuilt
- * feature — applying a vehicle id that does not exist on the destination would glitch), and a few
- * server-state keys that reference positions in other dimensions. Everything else travels.
+ * dimension and portal cooldown (the proxy places the player; a dimension must never cross), vehicles and
+ * passengers (entity transport is a separate, unbuilt feature — applying a vehicle id that does not exist
+ * on the destination would glitch), and a few server-state keys that reference positions in other
+ * dimensions. Everything else travels — including game mode, so a player in creative stays in creative.
  *
  * <h2>Why the strip happens on both sides</h2>
  * The snapshot is stripped at capture time so the store never holds position or dimension at all (a privacy
@@ -61,13 +61,13 @@ final class PlayerDataCapture {
 	 * The player-NBT keys that must never travel between servers.
 	 *
 	 * <p>Position, rotation, motion, dimension, fall state and portal cooldown belong to the transfer itself,
-	 * which the proxy handles. Game mode belongs to the destination. Vehicles, passengers and the respawn
-	 * anchor reference entities or dimensions this server may not have. Death location and the "seen
-	 * credits" flag are per-world cosmetics.
+	 * which the proxy handles. Vehicles, passengers and the respawn anchor reference entities or dimensions
+	 * this server may not have. Death location and the "seen credits" flag are per-world cosmetics. Game
+	 * mode does travel: a player in creative stays in creative across a boundary, and the destination's
+	 * vanilla loader applies the key and tells the client.
 	 */
 	static final Set<String> NOT_SYNCED = Set.of(
 			"Pos", "Rotation", "Motion", "Dimension", "FallDistance", "FallFlying", "PortalCooldown",
-			"playerGameType", "previousPlayerGameType",
 			"vehicle", "RootVehicle", "Passengers",
 			"respawn", "LastDeathLocation", "entered_nether_pos", "seenCredits",
 			"warden_spawn_tracker", "raid_omen_position",

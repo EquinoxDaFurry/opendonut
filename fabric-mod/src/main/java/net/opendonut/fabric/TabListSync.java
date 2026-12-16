@@ -147,9 +147,10 @@ final class TabListSync {
 		}
 		if (toAdd.isEmpty() && toRemove.isEmpty()) {
 			pushesIgnored++;
+		} else {
+			logger.info("OpenDonut: tab list reconciled — {} added, {} removed, {} remote player(s) shown",
+					toAdd.size(), toRemove.size(), remoteEntries.size());
 		}
-		logger.debug("OpenDonut: tab list reconciled — {} added, {} removed, {} remote entr(ies) shown",
-				toAdd.size(), toRemove.size(), remoteEntries.size());
 	}
 
 	/**
@@ -160,12 +161,14 @@ final class TabListSync {
 	 * @return the profile
 	 */
 	private static GameProfile profileOf(PlayerListEntry entry) {
-		PropertyMap properties = new PropertyMap(
-				com.google.common.collect.HashMultimap.<String, Property>create());
+		// The properties are put into the multimap BEFORE the PropertyMap is built: the constructor may
+		// wrap its argument read-only, and a tab entry is never edited after creation anyway.
+		com.google.common.collect.HashMultimap<String, Property> properties =
+				com.google.common.collect.HashMultimap.create();
 		if (!entry.textures().isEmpty()) {
 			properties.put("textures", new Property("textures", entry.textures()));
 		}
-		return new GameProfile(entry.playerId(), entry.name(), properties);
+		return new GameProfile(entry.playerId(), entry.name(), new PropertyMap(properties));
 	}
 
 	/**

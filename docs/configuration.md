@@ -458,9 +458,10 @@ player-data:
 | `sync-statistics` | boolean | `true` | Also synchronise statistics progress, under the same lease and compare-and-set rule as advancements, in their own table (`player_statistics`). The stored progress is applied to the arriving player's live counters, so the statistics screen is correct immediately. Only meaningful while `enabled` is `true` |
 
 What is deliberately **not** synchronised: position, rotation, dimension and portal cooldown (the proxy places
-the player), game mode (the destination's own mode wins), vehicles and passengers (entity transport is a separate
-feature), and the player's UUID. The blacklist is applied both when the snapshot is captured and again when it is
-applied, so the store never holds where players were and a crafted snapshot cannot smuggle a position in.
+the player), vehicles and passengers (entity transport is a separate feature), and the player's UUID. Game mode
+*does* travel: a player in creative stays in creative across a boundary. The blacklist is applied both when the
+snapshot is captured and again when it is applied, so the store never holds where players were and a crafted
+snapshot cannot smuggle a position in.
 
 In game, `/opendonut playerdata` on a backend or on the proxy prints the live state: settings, saves sent and
 refused, loads applied, and the store's contents. See [plan-player-data-sync.md](plan-player-data-sync.md) for the

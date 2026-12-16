@@ -1361,6 +1361,12 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	 * @return {@code true} to allow, {@code false} to cancel
 	 */
 	public boolean allowGameMessage(Component message) {
+		// Our own relay displays pass first: a relayed join line of a player who sits on another backend
+		// would otherwise trip the remote-name veto below and suppress the very line this feature exists
+		// to show.
+		if (SystemMessageSync.isDisplayingRelay()) {
+			return true;
+		}
 		if (!(message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents contents)) {
 			return true;
 		}
