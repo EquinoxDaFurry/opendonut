@@ -314,7 +314,7 @@ final class StatisticsSync {
 					id -> element(entities, Registries.ENTITY_TYPE, id));
 			applyGroup(player, groups, "minecraft:killed_by", Stats.ENTITY_KILLED_BY,
 					id -> element(entities, Registries.ENTITY_TYPE, id));
-			applyGroup(player, groups, "minecraft:custom", Stats.CUSTOM, StatisticsSync::customStat);
+			applyGroup(player, groups, "minecraft:custom", Stats.CUSTOM, StatisticsSync::knownCustomStat);
 		} catch (RuntimeException e) {
 			// A payload that is not the shape we expect must never break the join; the file write still
 			// carries it, so the progress is not lost — it applies at the next login instead.
@@ -350,7 +350,7 @@ final class StatisticsSync {
 				continue;
 			}
 			Stat<T> stat = type.get(element);
-			player.getStats().setValue(stat, entry.getValue().getAsInt());
+			player.getStats().setValue(player, stat, entry.getValue().getAsInt());
 		}
 	}
 
@@ -371,16 +371,16 @@ final class StatisticsSync {
 	}
 
 	/**
-	 * Resolves a custom statistic id ({@code "minecraft:deaths"} and friends) to the stat it names. Custom
-	 * stats are the one group whose elements are keys rather than game objects, so this goes through the
-	 * dedicated registry instead of a holder lookup.
+	 * Resolves a custom statistic id ({@code "minecraft:deaths"} and friends) to the element the custom
+	 * stat type is keyed by — which in this version is the id itself ({@code Stats.CUSTOM} is a
+	 * {@code StatType<Identifier>}). The dedicated registry is the membership check, so an id this server
+	 * does not register resolves to nothing and is skipped rather than throwing inside the stat type.
 	 *
 	 * @param id the stat id from the payload
-	 * @return the stat, or {@code null} when this build does not know it
+	 * @return the id, or {@code null} when this build does not know it
 	 */
-	private static Stat<Integer> customStat(Identifier id) {
-		ResourceKey<Stat<?>> key = BuiltInRegistries.CUSTOM_STAT.get(id);
-		return key == null ? null : Stats.CUSTOM.get(key);
+	private static Identifier knownCustomStat(Identifier id) {
+		return BuiltInRegistries.CUSTOM_STAT.get(id).isPresent() ? id : null;
 	}
 
 	/**

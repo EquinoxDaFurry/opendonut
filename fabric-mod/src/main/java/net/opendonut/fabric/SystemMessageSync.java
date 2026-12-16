@@ -2,7 +2,13 @@ package net.opendonut.fabric;
 
 import java.util.Optional;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -121,7 +127,10 @@ final class SystemMessageSync {
 		}
 		String json;
 		try {
-			json = Component.Serializer.toJson(message, server.registryAccess());
+			RegistryOps<JsonElement> ops =
+					server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+			json = ComponentSerialization.CODEC.encodeStart(ops, message).result()
+					.map(JsonElement::toString).orElse(null);
 		} catch (RuntimeException e) {
 			logger.warn("OpenDonut: could not serialise a system message for the relay: {}", e.toString());
 			return;
@@ -146,8 +155,10 @@ final class SystemMessageSync {
 	 */
 	void onBroadcast(BridgeMessage.SystemBroadcast broadcast) {
 		try {
-			Component component = Component.Serializer.fromJson(
-					broadcast.contentJson(), server.registryAccess());
+			RegistryOps<JsonElement> ops =
+					server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+			Component component = ComponentSerialization.CODEC
+					.parse(ops, JsonParser.parseString(broadcast.contentJson())).result().orElse(null);
 			if (component == null) {
 				logger.warn("OpenDonut: a relayed system message did not describe a component; not showing "
 						+ "it");

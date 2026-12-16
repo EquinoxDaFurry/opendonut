@@ -154,10 +154,11 @@ public final class OpenDonutMod implements ModInitializer {
 		});
 
 		// Cross-server system messages: vanilla's join/leave/death/advancement broadcasts, relayed out the
-		// same way. A message OpenDonut itself displayed is excluded by the display guard inside the relay.
-		ServerMessageEvents.GAME_MESSAGE.register((message, server) -> {
+		// same way. A message OpenDonut itself displayed is excluded by the display guard inside the relay,
+		// and overlay messages (the action bar) are not announcements, so they stay local.
+		ServerMessageEvents.GAME_MESSAGE.register((server, message, overlay) -> {
 			OpenDonutBackend current = backend;
-			if (current != null) {
+			if (current != null && !overlay) {
 				current.onGameMessage(message);
 			}
 		});
