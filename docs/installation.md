@@ -291,7 +291,7 @@ this pair of commands exists to reveal.
 The unit tests need nothing but the JDK:
 
 ```bash
-./gradlew test                                   # 216 tests
+./gradlew test                                   # the unit-test suite
 ./gradlew :common:toolsJar                       # the CLI
 java -jar common/build/libs/opendonut-tools-0.1.0-dev.jar check config/opendonut.example.yml
 ```

@@ -282,6 +282,11 @@ Design notes:
 | `TRANSFER_REQUEST` | backend → proxy | "Player X left my region at these coordinates" — includes a destination *hint* |
 | `TRANSFER_RESULT` | proxy → backend | Whether the move happened, and why not if it did not |
 | `PLACE_PLAYER` | proxy → backend | "Put this arriving player at these global coordinates" |
+| `PLAYER_DATA_LOAD_REQUEST` | backend → proxy | "Player X is joining me; send me their stored snapshot" — answered only if the asking backend holds the player's lease |
+| `PLAYER_DATA_LOAD_RESPONSE` | proxy → backend | The stored snapshot and its revision — or "nothing stored" |
+| `PLAYER_DATA_SAVE_REQUEST` | backend → proxy | "Store this snapshot of player X, based on revision R" — compare-and-set, so a slow backend cannot overwrite a newer one |
+| `PLAYER_DATA_SAVE_RESULT` | proxy → backend | Whether the snapshot was stored, and the new revision |
+| `PLAYER_DATA_FLUSH_REQUEST` | proxy → backend | "Save player X now: their lease is about to move" — sent before a transfer; no answer in time refuses the transfer |
 | `TIME_REPORT` | backend → proxy | "My reading of world clock C right now" — only the configured authority's reading is trusted |
 | `TIME_SET` | proxy → backend | "Set world clock C to this reading" — sent on hello, on arrival, and periodically |
 | `TRANSFER_DIMENSION` | backend → proxy | "Player X is currently in dimension D" — sent right before the `TRANSFER_REQUEST` for the same move |
@@ -424,36 +429,38 @@ listening port and the loaded world. If the configuration cannot be used, the mo
 the whole validation report. Deliberately inert: a broken routing file must not take a Minecraft server down,
 and an inert OpenDonut is visible in the log and in `/opendonut`.
 
-## 8. What is *not* synchronised
+## 8. What is and is not synchronised
 
-Velocity and Fabric do not synchronise player data, and OpenDonut does not pretend they do. When a player is
-transferred today, the destination server loads **its own copy** of that player's data.
+Player data does not follow a player on its own — Velocity and Fabric know nothing about each other — so
+OpenDonut moves it itself, over the bridge, through the lease-based store described in
+[plan-player-data-sync.md](plan-player-data-sync.md) (Option C there, Phase 1). The table below is the
+current state, not a promise:
 
-| Data | State | Consequence |
+| Data | State | How |
 |---|---|---|
-| Inventory, armour, ender chest | Not synchronised | A player arrives with whatever the destination's `world/playerdata/<uuid>.dat` holds |
-| Health, hunger, experience, effects | Not synchronised | Same |
-| Advancements, statistics | Not synchronised | Per-server |
-| Persistent data (scoreboards, attachments) | Not synchronised | Per-server |
-| Player position | **Synchronised** | Global coordinates are carried through the transfer and applied on arrival |
+| Position, rotation, yaw/pitch | **Synchronised** | Global coordinates carried through the transfer and applied on arrival |
+| Dimension (overworld / nether / end) | **Synchronised** | `TRANSFER_DIMENSION` / `PLACE_DIMENSION` (ids 13–14) |
+| Inventory, armour, off-hand, ender chest | **Synchronised** when `player-data.enabled: true` | Whole-player NBT snapshot via the proxy's lease-based store (ids 6–10) |
+| Health, hunger, experience, effects, attributes, held slot | **Synchronised** under the same switch | Part of the same snapshot |
+| Advancements | **Synchronised** under the same switch | The `advancements/<uuid>.json` blob travels separately (ids 17–20) |
+| World time | **Synchronised** when `time.enabled: true` | One authority backend; the proxy pushes its clock to the rest (ids 11–12) |
+| Chat | **Relayed** when `chat.enabled: true` | Plain text only, shown unsigned; signatures never forwarded (ids 21–22) |
+| Game mode | Per-server | The destination's mode wins; the key is stripped from every snapshot |
+| Respawn point, last death location | Per-server | Stripped from snapshots; a bed is only a bed on the server that saw it |
+| Statistics, scoreboards, teams, tags | Per-server | Not carried yet |
+| Vehicles and passengers | Per-server | Stripped from snapshots; entity transport is unbuilt |
 | Block modifications, containers, block entities | **Per-server world folders** | Matching seeds do not merge them; see below |
 | Mobs and entities | Per-server | Not carried across a boundary |
 
+The snapshot is the player's own NBT, minus an explicit strip list (`PlayerDataCapture.NOT_SYNCED`), so
+anything a mod adds to player data travels for free — and anything Minecraft adds to the format stays
+correct without this mod naming a field.
+
 **Matching seeds only make unexplored terrain identical.** They do not merge two servers' worlds: a block placed
-on `west` does not exist on `east`, and with `reload`-style chunk copying out of scope there is currently no
-mechanism that copies it. What OpenDonut does provide today is the *precondition* for solving this safely:
-authoritative ownership of each region, so that a chunk is only ever written by the one server responsible for
-it. Anything else — shared storage, chunk replication, a proxy-side player-data service — has to be built on top
-of that guarantee, and is future work.
-
-This is a bigger deal for players than for administrators, so say it out loud before promising a seamless world:
-**0.1.0-dev routes players and preserves their coordinates. It does not yet preserve their belongings.**
-
-A concrete design for closing that gap — a lease-based player-data service behind the proxy, reachable from the
-backends over the bridge that already exists, with a database for durability — is written up in
-[plan-player-data-sync.md](plan-player-data-sync.md). It is a proposal, not implemented; the reasoning there
-(why shared world folders duplicate items, why the lease is the load-bearing part) applies to any attempt at
-this problem, not just that design.
+on `west` does not exist on `east`. What OpenDonut does provide today is the *precondition* for solving this
+safely: authoritative ownership of each region, so that a chunk is only ever written by the one server
+responsible for it. Chunk replication or shared storage has to be built on top of that guarantee, and does not
+exist yet.
 
 ## 9. Version matrix
 
