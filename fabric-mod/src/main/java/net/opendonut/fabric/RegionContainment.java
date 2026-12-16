@@ -15,7 +15,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
@@ -38,8 +37,8 @@ import net.opendonut.common.model.ServerDefinition;
  * <ul>
  *   <li><strong>Mobs and other entities cannot spawn or load outside the region</strong> —
  *       {@code ServerEntityEvents.ALLOW_LOAD} refuses them, and a periodic sweep plus
- *       {@code ENTITY_LOAD} rubber-bands dropped items back in and discards anything else that slipped
- *       through;</li>
+ *       {@code ENTITY_LOAD} rubber-bands anything that slipped through back inside rather than destroying
+ *       it;</li>
  *   <li><strong>blocks cannot be broken, attacked, used or placed outside the region</strong> — the Fabric
  *       interaction callbacks fail the interaction when the affected block (or, for block items, the block
  *       that would be placed) is outside;</li>
@@ -231,8 +230,10 @@ final class RegionContainment {
 	}
 
 	/**
-	 * Sweeps the shell just outside the region in every level for non-player entities: dropped items are
-	 * rubber-banded back inside, everything else is discarded.
+	 * Sweeps the shell just outside the region in every level for non-player entities: everything found is
+	 * rubber-banded back inside rather than destroyed. A mob punched across the border is a mob the players
+	 * care about; deleting it would make the border eat tamed animals, Boss fights and the occasional
+	 * unlucky witch.
 	 *
 	 * @param server the running server
 	 */
@@ -254,24 +255,21 @@ final class RegionContainment {
 	}
 
 	/**
-	 * Deals with one non-player entity that is outside the region: items are moved back inside, everything
-	 * else (mobs, projectiles, vehicles, ...) is discarded along with its passengers.
+	 * Deals with one non-player entity that is outside the region: it is moved back to the nearest inside
+	 * position with its motion zeroed, whatever it is — items, mobs, vehicles, projectiles. Nothing is
+	 * destroyed: an entity that crossed the border is a real entity from this server's own side, and the
+	 * border must not eat it. The nearest-inside position is the same clamp the players get.
 	 *
 	 * @param entity the entity
 	 */
 	private void contain(Entity entity) {
-		if (entity instanceof ItemEntity) {
-			BlockPos pos = entity.blockPosition();
-			int clampedX = clampBlockX(bounds, pos.getX(), 0);
-			int clampedZ = clampBlockZ(bounds, pos.getZ(), 0);
+		BlockPos pos = entity.blockPosition();
+		int clampedX = clampBlockX(bounds, pos.getX(), 0);
+		int clampedZ = clampBlockZ(bounds, pos.getZ(), 0);
+		if (clampedX != pos.getX() || clampedZ != pos.getZ()) {
 			entity.setPos(clampedX + 0.5d, entity.getY(), clampedZ + 0.5d);
-			entity.setDeltaMovement(Vec3.ZERO);
-		} else {
-			for (Entity passenger : entity.getPassengers()) {
-				passenger.discard();
-			}
-			entity.discard();
 		}
+		entity.setDeltaMovement(Vec3.ZERO);
 		entitiesContained++;
 	}
 

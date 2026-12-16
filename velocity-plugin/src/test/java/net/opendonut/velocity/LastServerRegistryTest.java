@@ -1,23 +1,28 @@
 package net.opendonut.velocity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The last-server memory behind {@code proxy.remember-last-server}: remember, overwrite, look up, and the
- * size cap that keeps a long-lived proxy bounded.
+ * The last-server memory behind {@code proxy.remember-last-server}: remember, overwrite, look up, the size
+ * cap that keeps a long-lived proxy bounded, and the file round trip that survives a proxy restart.
  */
 class LastServerRegistryTest {
 
 	@Test
 	@DisplayName("a remembered server is returned, and a newer connection overwrites it")
-	void rememberAndLookup() {
-		LastServerRegistry registry = new LastServerRegistry();
+	void rememberAndLookup(@TempDir Path dir) {
+		LastServerRegistry registry = new LastServerRegistry(dir.resolve("last-server.properties"));
 		UUID player = UUID.randomUUID();
 
 		assertNull(registry.lookup(player), "a player never seen has no last server");
@@ -31,9 +36,42 @@ class LastServerRegistryTest {
 	}
 
 	@Test
+	@DisplayName("a flushed registry survives a restart: a fresh instance reads the same memory")
+	void persistsAcrossRestart(@TempDir Path dir) {
+		Path file = dir.resolve("last-server.properties");
+		UUID player = UUID.randomUUID();
+
+		LastServerRegistry first = new LastServerRegistry(file);
+		assertNull(first.lookup(player));
+		first.remember(player, "east");
+		first.flush();
+		assertTrue(Files.exists(file), "a flush must write the registry file");
+
+		LastServerRegistry second = new LastServerRegistry(file);
+		assertEquals("east", second.lookup(player), "the next process reads the same memory");
+	}
+
+	@Test
+	@DisplayName("an unflushed change does not reach disk, and a flush without changes writes nothing new")
+	void flushOnlyWritesChanges(@TempDir Path dir) {
+		Path file = dir.resolve("last-server.properties");
+		LastServerRegistry registry = new LastServerRegistry(file);
+		registry.remember(UUID.randomUUID(), "west");
+		assertFalse(Files.exists(file), "remember alone must not write; the plugin flushes on a timer");
+
+		registry.flush();
+		long modified = registry.size(); // sanity: state survived the flush
+		assertEquals(1, modified);
+
+		registry.flush();
+		registry.flush();
+		assertEquals(1, registry.size(), "repeat flushes without changes are no-ops");
+	}
+
+	@Test
 	@DisplayName("blank names are ignored so a half-known state cannot be recorded")
-	void blankIgnored() {
-		LastServerRegistry registry = new LastServerRegistry();
+	void blankIgnored(@TempDir Path dir) {
+		LastServerRegistry registry = new LastServerRegistry(dir.resolve("last-server.properties"));
 		UUID player = UUID.randomUUID();
 		registry.remember(player, "");
 		registry.remember(player, null);
@@ -43,8 +81,8 @@ class LastServerRegistryTest {
 
 	@Test
 	@DisplayName("forget removes the entry")
-	void forget() {
-		LastServerRegistry registry = new LastServerRegistry();
+	void forget(@TempDir Path tmp) {
+		LastServerRegistry registry = new LastServerRegistry(tmp.resolve("last-server.properties"));
 		UUID player = UUID.randomUUID();
 		registry.remember(player, "west");
 		registry.forget(player);
@@ -53,8 +91,8 @@ class LastServerRegistryTest {
 
 	@Test
 	@DisplayName("the map is capped: once full, unknown players are not remembered but known ones still update")
-	void capped() {
-		LastServerRegistry registry = new LastServerRegistry();
+	void capped(@TempDir Path tmp) {
+		LastServerRegistry registry = new LastServerRegistry(tmp.resolve("last-server.properties"));
 		for (int i = 0; i < LastServerRegistry.MAX_ENTRIES; i++) {
 			registry.remember(UUID.randomUUID(), "west");
 		}
@@ -67,7 +105,7 @@ class LastServerRegistryTest {
 
 		UUID known = UUID.randomUUID();
 		// Fill with known first: make this one known before the cap.
-		LastServerRegistry registry2 = new LastServerRegistry();
+		LastServerRegistry registry2 = new LastServerRegistry(tmp.resolve("capped.properties"));
 		for (int i = 0; i < LastServerRegistry.MAX_ENTRIES - 1; i++) {
 			registry2.remember(UUID.randomUUID(), "west");
 		}

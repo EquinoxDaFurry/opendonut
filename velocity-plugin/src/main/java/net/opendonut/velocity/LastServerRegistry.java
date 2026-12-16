@@ -1,6 +1,13 @@
 package net.opendonut.velocity;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -11,9 +18,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * off in the east is first connected to the west — which loads chunks around their logout position there —
  * and only then moved on. Remembering the last server avoids that detour entirely.
  *
- * <p>The memory is in-process only: after a proxy restart the first login of every player falls back to the
- * default behaviour, which is safe, just not optimal. Entries are never removed on disconnect — that is the
- * point — and the map is capped so a long-lived proxy cannot grow it without bound.
+ * <p>The registry survives a proxy restart: changes are flushed to a small properties file next to the
+ * configuration, so a player who logs off in the east still logs back into the east after the proxy has
+ * been down. Writes are batched — {@link #remember} only marks the registry dirty, and the plugin flushes
+ * it on shutdown and on a short interval, which keeps a login burst from rewriting the file ten times.
+ * Entries are never removed on disconnect — that is the point — and the map is capped so a long-lived
+ * proxy cannot grow it without bound.
  */
 final class LastServerRegistry {
 
@@ -21,9 +31,21 @@ final class LastServerRegistry {
 	static final int MAX_ENTRIES = 10_000;
 
 	private final Map<UUID, String> lastServer = new ConcurrentHashMap<>();
+	private final Path file;
+	private boolean dirty;
 
 	/**
-	 * Records where a player is now.
+	 * Creates the registry, loading anything a previous run wrote.
+	 *
+	 * @param file where the registry persists, in the plugin's data directory
+	 */
+	LastServerRegistry(Path file) {
+		this.file = file;
+		load();
+	}
+
+	/**
+	 * Records where a player is now. The change reaches disk on the next {@link #flush()}.
 	 *
 	 * @param playerId the player
 	 * @param serverName the server they connected to
@@ -36,6 +58,7 @@ final class LastServerRegistry {
 			return;
 		}
 		lastServer.put(playerId, serverName);
+		dirty = true;
 	}
 
 	/**
@@ -49,16 +72,67 @@ final class LastServerRegistry {
 	}
 
 	/**
-	 * Drops an entry, for tests and housekeeping.
+	 * Drops an entry, for tests and housekeeping. The change reaches disk on the next {@link #flush()}.
 	 *
 	 * @param playerId the player
 	 */
 	void forget(UUID playerId) {
-		lastServer.remove(playerId);
+		if (lastServer.remove(playerId) != null) {
+			dirty = true;
+		}
 	}
 
 	/** @return how many players are remembered */
 	int size() {
 		return lastServer.size();
+	}
+
+	/**
+	 * Writes the registry to disk if anything changed since the last flush.
+	 *
+	 * <p>A failed write is swallowed: losing the file only means one login takes the detour this registry
+	 * exists to avoid, and the next successful flush repairs it.
+	 */
+	void flush() {
+		if (!dirty) {
+			return;
+		}
+		Properties out = new Properties();
+		for (Map.Entry<UUID, String> entry : lastServer.entrySet()) {
+			out.setProperty(entry.getKey().toString(), entry.getValue());
+		}
+		try {
+			if (file.getParent() != null) {
+				Files.createDirectories(file.getParent());
+			}
+			try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+				out.store(writer, "OpenDonut last-server registry: player uuid -> backend id");
+			}
+			dirty = false;
+		} catch (IOException | RuntimeException e) {
+			// Survivable by design; see the method comment.
+		}
+	}
+
+	/**
+	 * Reads the registry back, ignoring entries that are not a uuid-to-name pair.
+	 */
+	private void load() {
+		if (!Files.exists(file)) {
+			return;
+		}
+		Properties in = new Properties();
+		try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+			in.load(reader);
+		} catch (IOException | RuntimeException e) {
+			return;
+		}
+		for (String key : in.stringPropertyNames()) {
+			try {
+				lastServer.put(UUID.fromString(key), in.getProperty(key));
+			} catch (RuntimeException ignored) {
+				// A malformed key is skipped, never fatal.
+			}
+		}
 	}
 }

@@ -45,7 +45,8 @@ public sealed interface BridgeMessage
 		BridgeMessage.ChatRelay, BridgeMessage.ChatBroadcast,
 		BridgeMessage.StatisticsLoadRequest, BridgeMessage.StatisticsLoadResponse,
 		BridgeMessage.StatisticsSaveRequest, BridgeMessage.StatisticsSaveResult,
-		BridgeMessage.SystemRelay, BridgeMessage.SystemBroadcast {
+		BridgeMessage.SystemRelay, BridgeMessage.SystemBroadcast,
+		BridgeMessage.PlayerList {
 
 	/**
 	 * The wire type of this message.
@@ -1249,4 +1250,55 @@ public sealed interface BridgeMessage
 			return MessageType.SYSTEM_BROADCAST;
 		}
 	}
+
+	/**
+	 * One entry of a {@link PlayerList}: who is on the network and what they look like.
+	 *
+	 * @param playerId the player
+	 * @param name the player's username
+	 * @param textures the base64 value of the {@code textures} profile property, empty when the proxy has
+	 *                 none (the tab entry then renders without a skin)
+	 */
+	record PlayerListEntry(UUID playerId, String name, String textures) {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public PlayerListEntry {
+			Objects.requireNonNull(playerId, "playerId");
+			Objects.requireNonNull(name, "name");
+			Objects.requireNonNull(textures, "textures");
+		}
+	}
+
+	/**
+	 * Proxy to backend: the complete network player list, pushed after every membership change.
+	 *
+	 * <p>The destination reconciles its tab list against this snapshot: entries for players who are not on
+	 * this backend are added as listed-but-not-spawned tab entries (with skin when {@code textures} is
+	 * present), and stale entries are removed. The backend's own players never appear here as additions —
+	 * they are already real entities on that server.
+	 *
+	 * @param entries everyone currently on the network
+	 */
+	record PlayerList(java.util.List<PlayerListEntry> entries) implements BridgeMessage {
+
+		/**
+		 * Validates the record and copies the list.
+		 *
+		 * @throws IllegalArgumentException if the list is missing
+		 */
+		public PlayerList {
+			Objects.requireNonNull(entries, "entries");
+			entries = List.copyOf(entries);
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.PLAYER_LIST;
+		}
+	}
+
 }

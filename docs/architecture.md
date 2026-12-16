@@ -305,6 +305,7 @@ Design notes:
 | `STATISTICS_SAVE_RESULT` | proxy → backend | Whether the statistics payload was stored, and the new revision |
 | `SYSTEM_RELAY` | backend → proxy | "This vanilla system message was broadcast here" — join/leave lines, death messages and advancement announcements, as JSON components |
 | `SYSTEM_BROADCAST` | proxy → backend | "Show this system message locally" — sent to every backend except the source, which already showed it the vanilla way |
+| `PLAYER_LIST` | proxy → backend | "This is everyone on the network" — pushed after every membership change and after a HELLO_ACK, reconciled into the tab list so remote players appear with name and skin |
 
 The two worlds are separate folders with the same seed, so terrain matches across a boundary but player-built
 blocks do not. A nether portal whose linked far side falls in another region (possible because vanilla searches
@@ -450,7 +451,8 @@ current state, not a promise:
 | Health, hunger, experience, effects, attributes, held slot | **Synchronised** under the same switch | Part of the same snapshot |
 | Advancements | **Synchronised** under the same switch | The `advancements/<uuid>.json` blob travels separately (ids 17–20) |
 | Statistics | **Synchronised** under the same switch | The `players/stats/<uuid>.json` blob travels separately (ids 23–26), applied to the live counters so the next save builds on it |
-| Join/leave lines, death messages, advancement announcements | **Relayed** when `chat.enabled: true` | Vanilla's own system messages, carried as JSON components (ids 27–28) |
+| Join/leave lines, death messages, advancement announcements | **Relayed** when `chat.enabled: true` | Vanilla's own system messages, carried as JSON components (ids 27–28); the join/leave lines a transfer itself generates are silenced at the source, not relayed |
+| Tab list | **Synchronised** | The proxy pushes the network player list (ids 29) after every membership change; remote players appear in TAB with name and skin |
 | World time | **Synchronised** when `time.enabled: true` | One authority backend; the proxy pushes its clock to the rest (ids 11–12) |
 | Chat | **Relayed** when `chat.enabled: true` | Plain text only, shown unsigned; signatures never forwarded (ids 21–22) |
 | Game mode | Per-server | The destination's mode wins; the key is stripped from every snapshot |
@@ -458,7 +460,7 @@ current state, not a promise:
 | Statistics, scoreboards, teams, tags | Per-server | Not carried yet |
 | Vehicles and passengers | Per-server | Stripped from snapshots; entity transport is unbuilt |
 | Block modifications, containers, block entities | **Per-server world folders** | Matching seeds do not merge them; see below |
-| Mobs and entities | Per-server | Not carried across a boundary |
+| Mobs and entities | Per-server | Not carried across a boundary — an entity pushed across the border is rubber-banded back inside rather than destroyed |
 
 The snapshot is the player's own NBT, minus an explicit strip list (`PlayerDataCapture.NOT_SYNCED`), so
 anything a mod adds to player data travels for free — and anything Minecraft adds to the format stays

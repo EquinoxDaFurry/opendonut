@@ -160,6 +160,13 @@ final class BackendBridge {
 		 * @param broadcast the message to display locally
 		 */
 		void onSystemBroadcast(BridgeMessage.SystemBroadcast broadcast);
+
+		/**
+		 * The proxy pushed the network player list for tab-list sync.
+		 *
+		 * @param list the snapshot
+		 */
+		void onPlayerList(BridgeMessage.PlayerList list);
 	}
 
 	private final byte[] secret;
@@ -307,6 +314,7 @@ final class BackendBridge {
 			case BridgeMessage.StatisticsLoadResponse response -> listener.onStatisticsLoadResponse(response);
 			case BridgeMessage.StatisticsSaveResult result -> listener.onStatisticsSaveResult(result);
 			case BridgeMessage.SystemBroadcast broadcast -> listener.onSystemBroadcast(broadcast);
+			case BridgeMessage.PlayerList list -> listener.onPlayerList(list);
 			case BridgeMessage.StatisticsLoadRequest ignored -> logger.warn(
 					"OpenDonut: the proxy sent a STATISTICS_LOAD_REQUEST to a backend; only backends ask "
 							+ "for statistics. Ignoring it.");

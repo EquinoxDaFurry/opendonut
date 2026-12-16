@@ -262,7 +262,20 @@ public enum MessageType {
 	 * way. The receiving backend displays it as a system message and must not send it back to the proxy —
 	 * the display guard makes a relayed line impossible to re-relay, exactly like {@link #CHAT_BROADCAST}.
 	 */
-	SYSTEM_BROADCAST(28);
+	SYSTEM_BROADCAST(28),
+
+	/**
+	 * Proxy to backend. "This is everyone on the network right now; show them in the tab list."
+	 *
+	 * <p>Pushed after every membership change — a login, a disconnect, a transfer — and right after a
+	 * {@code HELLO_ACK}, so a freshly announced backend can fill its tab list at once. The payload carries
+	 * every player's id, name and (when available) the signed textures property, so remote players appear
+	 * with their real name and skin. The destination adds entries for players who are not on it and removes
+	 * entries that have gone; it never adds its own players, which are already real entities. An old build
+	 * refuses this id cleanly with {@code UNKNOWN_MESSAGE_TYPE} and tab lists simply stay per-server, as
+	 * before.
+	 */
+	PLAYER_LIST(29);
 
 	private final int wireId;
 

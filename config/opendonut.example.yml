@@ -340,10 +340,11 @@ border-particles:
 #
 # A backend never lets the outside of its own rectangle become real: no mobs
 # spawn or load past the border, no blocks can be broken, used or placed
-# there, dropped items are rubber-banded back inside, and a player can never
-# be more than max-overshoot-blocks past the border even under lag. Players
-# near the border also get a shrunk chunk radius, so their client does not
-# load the neighbouring server's world.
+# there, an entity pushed across the border is rubber-banded back inside
+# (nothing is destroyed), and a player can never be more than
+# max-overshoot-blocks past the border even under lag. Players near the
+# border also get a shrunk chunk radius, so their client does not load the
+# neighbouring server's world.
 #
 # This is a safety invariant of the region model, so it is on by default and
 # runs even when transfers are disabled. Set enabled: false only while

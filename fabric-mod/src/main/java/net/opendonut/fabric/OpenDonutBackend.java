@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -110,7 +112,20 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	private StatisticsSync statisticsSync;
 	private ChatSync chatSync;
 	private SystemMessageSync systemMessageSync;
+	private TabListSync tabListSync;
 	private Optional<BorderParticles> borderParticles = Optional.empty();
+	/**
+	 * Players this backend has asked the proxy to move away, keyed by id: their vanilla "left the game"
+	 * broadcast is the noise of a transfer, not a departure, so it is silenced until the move resolves. The
+	 * deadline bounds the silence when a proxy dies before answering.
+	 *
+	 * @param name the player's name, as the join/leave component spells it
+	 * @param deadlineMillis when the silence expires
+	 */
+	private record PendingDeparture(String name, long deadlineMillis) {
+	}
+
+	private final Map<UUID, PendingDeparture> pendingDepartures = new HashMap<>();
 	private Path configPath;
 	private Path configDirectory;
 	private boolean transfersEnabled;
@@ -214,6 +229,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		// ChatSync has already reported the reason it is off.
 		backend.systemMessageSync =
 				SystemMessageSync.create(server, config, backend.bridge, logger).orElse(null);
+		// Tab-list sync only needs the bridge: knowing who is on the network is core one-world behaviour,
+		// not an opt-in extra.
+		backend.tabListSync = TabListSync.create(server, backend.bridge, logger).orElse(null);
 		backend.borderParticles = BorderParticles.create(config.borderParticles(), logger);
 		// The full "who am I and where am I" summary is logged by completeStartup, once the world is known.
 		return Optional.of(backend);
@@ -633,6 +651,8 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 			statisticsSync.tick(server);
 		}
 
+		expireDepartures();
+
 		if (bridge == null || !transfersEnabled) {
 			return;
 		}
@@ -791,6 +811,10 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 				player.blockPosition().getY(),
 				player.blockPosition().getZ(),
 				now));
+		// From here until the move resolves, this player's "left the game" broadcast is the noise of a
+		// transfer, not a departure — silence it (and its relay) for the network's sake.
+		pendingDepartures.put(player.getUUID(), new PendingDeparture(player.getName().getString(),
+				now + (config.transfer().maxPendingSeconds() + 5) * 1000L));
 
 		logger.info("OpenDonut: {} left region '{}' ({}), which is owned by '{}' ({}); asked the proxy to "
 						+ "move them",
@@ -1098,6 +1122,7 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	public void onTransferResult(BridgeMessage.TransferResult result) {
 		Optional<PlayerTransferTracker.PendingTransfer> pending = tracker.pending(result.playerId());
 		long now = System.currentTimeMillis();
+		pendingDepartures.remove(result.playerId());
 
 		if (result.success()) {
 			tracker.clearPending(result.playerId(), now, 0);
@@ -1177,6 +1202,11 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 	}
 
+	/** @return the tab-list synchroniser, or empty when the bridge is down */
+	public Optional<TabListSync> tabListSync() {
+		return Optional.ofNullable(tabListSync);
+	}
+
 	@Override
 	public void onChatBroadcast(BridgeMessage.ChatBroadcast broadcast) {
 		if (chatSync != null) {
@@ -1202,6 +1232,13 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	public void onSystemBroadcast(BridgeMessage.SystemBroadcast broadcast) {
 		if (systemMessageSync != null) {
 			systemMessageSync.onBroadcast(broadcast);
+		}
+	}
+
+	@Override
+	public void onPlayerList(BridgeMessage.PlayerList list) {
+		if (tabListSync != null) {
+			tabListSync.onPlayerList(list);
 		}
 	}
 
@@ -1296,6 +1333,65 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		if (systemMessageSync != null) {
 			systemMessageSync.onGameMessage(message);
 		}
+	}
+
+	/**
+	 * Whether a vanilla system message may be broadcast on this server, from
+	 * {@code ServerMessageEvents.ALLOW_GAME_MESSAGE}.
+	 *
+	 * <h2>Why join and leave lines are sometimes silenced</h2>
+	 * In one shared world, walking across a region boundary is not a join and not a leave — no announcement
+	 * should exist. Vanilla produces both anyway (the destination logs the player in, the source logs them
+	 * out), so this veto removes exactly the two lines a transfer generates:
+	 *
+	 * <ul>
+	 *   <li><strong>an arrival</strong> is a "joined the game" whose subject is currently shown in this
+	 *       backend's tab list as a player on another server — the tab-sync map is the oracle, and it is
+	 *       updated by pushes that arrive before the join finishes, so the answer is known in time;</li>
+	 *   <li><strong>a departure</strong> is a "left the game" for a player this backend itself asked the
+	 *       proxy to move, silenced from the moment the request went out until the proxy reports the
+	 *       outcome.</li>
+	 * </ul>
+	 *
+	 * <p>Real logins and real departures are never silenced: a player who was not on the network is not in
+	 * the tab list, and a player this backend did not send away is not in the departures set. A vetoed
+	 * message is also never relayed — the relay hook only fires for messages that were actually broadcast.
+	 *
+	 * @param message the component about to be broadcast
+	 * @return {@code true} to allow, {@code false} to cancel
+	 */
+	public boolean allowGameMessage(Component message) {
+		if (!(message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents contents)) {
+			return true;
+		}
+		boolean joinOrLeave = "multiplayer.player.joined".equals(contents.getKey())
+				|| "multiplayer.player.left".equals(contents.getKey());
+		if (!joinOrLeave || contents.getArgs().length == 0) {
+			return true;
+		}
+		String name = contents.getArgs()[0] instanceof Component arg ? arg.getString()
+				: String.valueOf(contents.getArgs()[0]);
+		boolean subjectIsRemoteHere = tabListSync != null && tabListSync.isRemoteName(name);
+		if (subjectIsRemoteHere) {
+			logger.debug("OpenDonut: silenced the join/leave line of '{}' — they are arriving from another "
+					+ "backend", name);
+			return false;
+		}
+		if (pendingDepartures.containsValue(name)) {
+			logger.debug("OpenDonut: silenced the join/leave line of '{}' — this backend is transferring "
+					+ "them away", name);
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Forgets expired departure silences: a proxy that died mid-transfer must not silence a player's real
+	 * departures forever. Called from the tick.
+	 */
+	private void expireDepartures() {
+		long now = System.currentTimeMillis();
+		pendingDepartures.values().removeIf(departure -> now > departure.deadlineMillis());
 	}
 
 	/** @return the configuration this backend is running on */
@@ -1428,6 +1524,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		out.append("  system msgs : ")
 				.append(systemMessageSync == null ? "disabled (chat.enabled: false)"
 						: systemMessageSync.describe())
+				.append(System.lineSeparator());
+		out.append("  tab list    : ")
+				.append(tabListSync == null ? "disabled (bridge down)" : tabListSync.describe())
 				.append(System.lineSeparator());
 		bridge().ifPresent(b -> out.append("  bridge      : ").append(b.sentFrames()).append(" sent, ")
 				.append(b.receivedFrames()).append(" received, ").append(b.rejectedFrames())

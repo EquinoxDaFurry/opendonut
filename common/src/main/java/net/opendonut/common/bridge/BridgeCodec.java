@@ -505,6 +505,14 @@ public final class BridgeCodec {
 				}
 				case BridgeMessage.SystemRelay relay -> out.writeUTF(relay.contentJson());
 				case BridgeMessage.SystemBroadcast broadcast -> out.writeUTF(broadcast.contentJson());
+				case BridgeMessage.PlayerList list -> {
+					out.writeInt(list.entries().size());
+					for (BridgeMessage.PlayerListEntry entry : list.entries()) {
+						writeUuid(out, entry.playerId());
+						out.writeUTF(entry.name());
+						out.writeUTF(entry.textures());
+					}
+				}
 			}
 			out.flush();
 			return buffer.toByteArray();
@@ -579,6 +587,18 @@ public final class BridgeCodec {
 					readUuid(in), in.readBoolean(), in.readLong(), in.readUTF());
 			case SYSTEM_RELAY -> new BridgeMessage.SystemRelay(in.readUTF());
 			case SYSTEM_BROADCAST -> new BridgeMessage.SystemBroadcast(in.readUTF());
+			case PLAYER_LIST -> {
+				int count = in.readInt();
+				if (count < 0 || count > MAX_LIST_ENTRIES) {
+					throw new IOException("frame declares " + count + " player-list entries but at most "
+							+ MAX_LIST_ENTRIES + " are allowed");
+				}
+				List<BridgeMessage.PlayerListEntry> entries = new ArrayList<>(count);
+				for (int i = 0; i < count; i++) {
+					entries.add(new BridgeMessage.PlayerListEntry(readUuid(in), in.readUTF(), in.readUTF()));
+				}
+				yield new BridgeMessage.PlayerList(entries);
+			}
 		};
 	}
 
@@ -698,6 +718,13 @@ public final class BridgeCodec {
 	 * hostile or buggy frame cannot push a huge string through the (already bounded) 64 KiB payload.
 	 */
 	private static final int MAX_CHAT_CHARS = 4096;
+
+	/**
+	 * The most entries a player-list frame may carry, sized against the 64 KiB payload: each entry is a
+	 * UUID, a name and a textures blob, and a tab list beyond a few hundred players would not fit one frame
+	 * anyway.
+	 */
+	private static final int MAX_LIST_ENTRIES = 256;
 
 	/**
 	 * Writes a chat relay/broadcast body: sender id, sender name, content.

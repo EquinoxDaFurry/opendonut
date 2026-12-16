@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -144,6 +146,9 @@ public final class OpenDonutVelocityPlugin {
 	/** The periodic time-push task, cancelled and rebuilt on every reload. */
 	private ScheduledTask timeSyncTask;
 
+	/** The periodic last-server flush, so a proxy crash loses at most a few seconds of routing memory. */
+	private ScheduledTask lastServerFlushTask;
+
 	/**
 	 * Transfers waiting for the source backend to flush the player's data, keyed by player.
 	 *
@@ -172,7 +177,7 @@ public final class OpenDonutVelocityPlugin {
 	 * Which backend each player was last connected to, so logins go straight there instead of bouncing
 	 * through the default initial server and loading chunks on a server the player is moved away from.
 	 */
-	private final LastServerRegistry lastServers = new LastServerRegistry();
+	private final LastServerRegistry lastServers;
 
 	/**
 	 * Creates the plugin. Velocity injects everything the plugin needs.
@@ -186,6 +191,7 @@ public final class OpenDonutVelocityPlugin {
 		this.server = server;
 		this.logger = logger;
 		this.dataDirectory = dataDirectory;
+		this.lastServers = new LastServerRegistry(dataDirectory.resolve("last-server.properties"));
 	}
 
 	/** @return the Minecraft version this build targets, for HELLO checks */
@@ -302,6 +308,14 @@ public final class OpenDonutVelocityPlugin {
 		verifyBackendsAreRegistered(candidate);
 		setUpPlayerData(candidate);
 		setUpTimeSync(candidate);
+
+		// The last-server registry is flushed on a short interval and at shutdown, so a crash costs at most
+		// a few seconds of routing memory (which only means one login takes the scenic route).
+		if (lastServerFlushTask != null) {
+			lastServerFlushTask.cancel();
+		}
+		lastServerFlushTask = server.getScheduler().buildTask(this, lastServers::flush)
+				.repeat(30, TimeUnit.SECONDS).schedule();
 
 		active = true;
 		return true;
@@ -648,6 +662,9 @@ public final class OpenDonutVelocityPlugin {
 			case BridgeMessage.SystemBroadcast broadcast -> logger.warn(
 					"OpenDonut: backend '{}' sent a SYSTEM_BROADCAST; only the proxy relays system messages. "
 							+ "Ignoring it.", connection.getServerInfo().getName());
+			case BridgeMessage.PlayerList list -> logger.warn(
+					"OpenDonut: backend '{}' sent a PLAYER_LIST; only the proxy pushes the network player "
+							+ "list. Ignoring it.", connection.getServerInfo().getName());
 		}
 	}
 
@@ -815,6 +832,45 @@ public final class OpenDonutVelocityPlugin {
 			sent++;
 		}
 		logger.debug("OpenDonut: relayed a system message from '{}' to {} other backend(s)", sourceName, sent);
+	}
+
+	/**
+	 * Pushes the current network player list to every backend that currently has players.
+	 *
+	 * <p>This is the tab-list sync: the proxy is the one component that knows who is where, so it owns the
+	 * snapshot. Each backend adds tab entries for the players who are not on it and drops the stale ones.
+	 * Sent after every membership change — a login, a disconnect, a transfer — and right after a
+	 * {@code HELLO_ACK}, so a freshly announced backend fills its tab list immediately. A backend with no
+	 * players online cannot be reached (the bridge has no connection of its own) and does not need the
+	 * update: it will ask for nothing, and the next push arrives with its first player's HELLO_ACK.
+	 */
+	private void pushPlayerList() {
+		if (!active) {
+			return;
+		}
+		List<BridgeMessage.PlayerListEntry> entries = new ArrayList<>();
+		for (Player online : server.getAllPlayers()) {
+			String textures = "";
+			for (com.velocitypowered.api.util.GameProfile.Property property
+					: online.getGameProfile().getProperties()) {
+				if ("textures".equals(property.getName())) {
+					textures = property.getValue();
+					break;
+				}
+			}
+			entries.add(new BridgeMessage.PlayerListEntry(online.getUniqueId(), online.getUsername(),
+					textures));
+		}
+		BridgeMessage.PlayerList list = new BridgeMessage.PlayerList(entries);
+		int sent = 0;
+		for (Player online : server.getAllPlayers()) {
+			online.getCurrentServer().ifPresent(connection -> {
+				sendTo(connection, list);
+			});
+			sent++;
+		}
+		logger.debug("OpenDonut: pushed the player list ({} player(s)) to {} backend connection(s)",
+				entries.size(), sent);
 	}
 
 	/**
@@ -1008,6 +1064,10 @@ public final class OpenDonutVelocityPlugin {
 
 		sendTo(connection, new BridgeMessage.HelloAck(hello.serverId(), verdict.accepted(),
 				verdict.detail(), resolvedSeed));
+
+		// The backend just announced itself through this very player's connection: this is the first moment
+		// it can hear anything, so the current tab list goes out with the acknowledgement.
+		pushPlayerList();
 
 		// With time sync on, a verified backend becomes (or confirms) the authority, and a backend that just
 		// announced itself gets the current estimate straight away — this is what corrects a backend that
@@ -1342,6 +1402,8 @@ public final class OpenDonutVelocityPlugin {
 		player.getCurrentServer()
 				.ifPresent(connection -> lastServers.remember(
 						player.getUniqueId(), connection.getServerInfo().getName()));
+		// The tab lists of every other backend must now include (or stop highlighting) this player.
+		pushPlayerList();
 		Optional<ProxyRoutingTable.PendingTransfer> maybeTransfer = routing.pending(player.getUniqueId());
 		if (maybeTransfer.isEmpty()) {
 			return;
@@ -1543,6 +1605,8 @@ public final class OpenDonutVelocityPlugin {
 		}
 		flushes.remove(event.getPlayer().getUniqueId());
 		leaseHolders.remove(event.getPlayer().getUniqueId());
+		// The player left the network: every backend's tab list must drop them.
+		pushPlayerList();
 	}
 
 	/**
@@ -1552,8 +1616,13 @@ public final class OpenDonutVelocityPlugin {
 	 */
 	@Subscribe
 	public void onProxyShutdown(ProxyShutdownEvent event) {
+		lastServers.flush();
 		closePlayerDataStore();
 		closeTimeSync();
+		if (lastServerFlushTask != null) {
+			lastServerFlushTask.cancel();
+			lastServerFlushTask = null;
+		}
 	}
 
 	/**

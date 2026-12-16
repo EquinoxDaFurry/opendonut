@@ -163,6 +163,13 @@ public final class OpenDonutMod implements ModInitializer {
 			}
 		});
 
+		// Transfers must not announce themselves: the join/leave lines a transfer generates are vetoed here
+		// (see OpenDonutBackend.allowGameMessage), which also keeps them out of the relay.
+		ServerMessageEvents.ALLOW_GAME_MESSAGE.register((server, message, overlay) -> {
+			OpenDonutBackend current = backend;
+			return current == null || current.allowGameMessage(message);
+		});
+
 		// The tree is built once but reads the backend at execution time, so it also answers sensibly — and
 		// says why — when the configuration was unusable and OpenDonut stayed inert.
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

@@ -325,6 +325,20 @@ class BridgeCodecTest {
 		}
 
 		@Test
+		@DisplayName("PLAYER_LIST survives a round trip, empty list included")
+		void playerList() {
+			BridgeMessage.PlayerList empty = new BridgeMessage.PlayerList(List.of());
+			assertEquals(empty, decodeOrFail(
+					BridgeCodec.encode(empty, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.PlayerList present = new BridgeMessage.PlayerList(List.of(
+					new BridgeMessage.PlayerListEntry(UUID.randomUUID(), "Steve", "base64textures"),
+					new BridgeMessage.PlayerListEntry(UUID.randomUUID(), "Alex", "")));
+			assertEquals(present, decodeOrFail(
+					BridgeCodec.encode(present, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+		}
+
+		@Test
 		@DisplayName("CHAT_RELAY / CHAT_BROADCAST survive a round trip with unicode content")
 		void chatMessages() {
 			UUID senderId = UUID.randomUUID();
