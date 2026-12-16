@@ -153,6 +153,15 @@ public final class OpenDonutMod implements ModInitializer {
 			}
 		});
 
+		// Cross-server system messages: vanilla's join/leave/death/advancement broadcasts, relayed out the
+		// same way. A message OpenDonut itself displayed is excluded by the display guard inside the relay.
+		ServerMessageEvents.GAME_MESSAGE.register((message, server) -> {
+			OpenDonutBackend current = backend;
+			if (current != null) {
+				current.onGameMessage(message);
+			}
+		});
+
 		// The tree is built once but reads the backend at execution time, so it also answers sensibly — and
 		// says why — when the configuration was unusable and OpenDonut stayed inert.
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

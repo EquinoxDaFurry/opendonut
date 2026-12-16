@@ -181,6 +181,10 @@ final class OpenDonutCommand {
 				+ (active.config().playerData().syncAdvancements() ? "synced" : "local only"));
 		send(context, "  this backend: "
 				+ active.advancementSync().map(AdvancementSync::describe).orElse("sync is not active"));
+		send(context, "statistics: "
+				+ (active.config().playerData().syncStatistics() ? "synced" : "local only"));
+		send(context, "  this backend: "
+				+ active.statisticsSync().map(StatisticsSync::describe).orElse("sync is not active"));
 		send(context, "chat: " + active.config().chat().describe());
 		send(context, "  this backend: "
 				+ active.chatSync().map(ChatSync::describe).orElse("relay is not active"));

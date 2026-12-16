@@ -634,6 +634,20 @@ public final class OpenDonutVelocityPlugin {
 			case BridgeMessage.ChatBroadcast broadcast -> logger.warn(
 					"OpenDonut: backend '{}' sent a CHAT_BROADCAST; only the proxy relays chat. Ignoring it.",
 					connection.getServerInfo().getName());
+			case BridgeMessage.StatisticsLoadRequest request ->
+					handleStatisticsLoadRequest(connection, request);
+			case BridgeMessage.StatisticsSaveRequest request ->
+					handleStatisticsSaveRequest(connection, request);
+			case BridgeMessage.SystemRelay relay -> handleSystemRelay(connection, relay);
+			case BridgeMessage.StatisticsLoadResponse response -> logger.warn(
+					"OpenDonut: backend '{}' sent a STATISTICS_LOAD_RESPONSE; only the proxy answers load "
+							+ "requests. Ignoring it.", connection.getServerInfo().getName());
+			case BridgeMessage.StatisticsSaveResult result -> logger.warn(
+					"OpenDonut: backend '{}' sent a STATISTICS_SAVE_RESULT; only the proxy reports save "
+							+ "outcomes. Ignoring it.", connection.getServerInfo().getName());
+			case BridgeMessage.SystemBroadcast broadcast -> logger.warn(
+					"OpenDonut: backend '{}' sent a SYSTEM_BROADCAST; only the proxy relays system messages. "
+							+ "Ignoring it.", connection.getServerInfo().getName());
 		}
 	}
 
@@ -718,6 +732,89 @@ public final class OpenDonutVelocityPlugin {
 		}
 		logger.info("OpenDonut: relayed chat from '{}' on '{}' to {} other backend(s)", relay.senderName(),
 				sourceName, sent);
+	}
+
+	/**
+	 * Handles a backend asking for a player's stored statistics progress.
+	 *
+	 * @param connection the backend connection the request arrived through
+	 * @param request the request
+	 */
+	private void handleStatisticsLoadRequest(
+			ServerConnection connection, BridgeMessage.StatisticsLoadRequest request) {
+		if (playerData == null || !config.playerData().syncStatistics()) {
+			// No store or statistics sync off: saying nothing leaves the backend's local file in place,
+			// which is exactly the behaviour of an older proxy.
+			return;
+		}
+		String serverName = connection.getServerInfo().getName();
+		PlayerDataCoordinator.StatisticsLoadOutcome outcome = playerData.handleStatisticsLoadRequest(
+				request.playerId(), serverName, System.currentTimeMillis());
+		if (outcome.present()) {
+			logger.info("OpenDonut: sent the stored statistics of {} to '{}' ({})", request.playerId(),
+					serverName, outcome.detail());
+		}
+		sendTo(connection, new BridgeMessage.StatisticsLoadResponse(
+				request.playerId(), outcome.present(), outcome.revision(), outcome.payload(), outcome.detail()));
+	}
+
+	/**
+	 * Handles a backend saving a player's statistics progress.
+	 *
+	 * @param connection the backend connection the request arrived through
+	 * @param request the request
+	 */
+	private void handleStatisticsSaveRequest(
+			ServerConnection connection, BridgeMessage.StatisticsSaveRequest request) {
+		if (playerData == null || !config.playerData().syncStatistics()) {
+			return;
+		}
+		String serverName = connection.getServerInfo().getName();
+		if (!request.serverId().equals(serverName)) {
+			logger.warn("OpenDonut: backend '{}' tried to save statistics as '{}'; the proxy's name for "
+					+ "that connection wins", serverName, request.serverId());
+		}
+		PlayerDataCoordinator.SaveOutcome outcome = playerData.handleStatisticsSaveRequest(
+				request.playerId(), serverName, request.baseRevision(), request.payload(),
+				System.currentTimeMillis());
+		sendTo(connection, new BridgeMessage.StatisticsSaveResult(
+				request.playerId(), outcome.accepted(), outcome.revision(), outcome.detail()));
+		if (outcome.accepted()) {
+			logger.debug("OpenDonut: stored the statistics of {} from '{}' ({})", request.playerId(),
+					serverName, outcome.detail());
+		} else {
+			logger.warn("OpenDonut: refused the statistics of {} from '{}': {}", request.playerId(),
+					serverName, outcome.detail());
+		}
+	}
+
+	/**
+	 * Relays a vanilla system message (a join or leave line, a death message, an advancement announcement)
+	 * from one backend to every other backend that currently has players.
+	 *
+	 * <p>The source is never sent the broadcast back: it has already shown the message the vanilla way, and
+	 * a second showing would duplicate it. Gated on {@code chat.enabled} along with chat relay, because
+	 * these are social messages, not data synchronisation.
+	 *
+	 * @param connection the backend connection the relay arrived through
+	 * @param relay the relay
+	 */
+	private void handleSystemRelay(ServerConnection connection, BridgeMessage.SystemRelay relay) {
+		if (!config.chat().enabled()) {
+			return;
+		}
+		String sourceName = connection.getServerInfo().getName();
+		BridgeMessage.SystemBroadcast broadcast = new BridgeMessage.SystemBroadcast(relay.contentJson());
+		int sent = 0;
+		for (Player online : server.getAllPlayers()) {
+			Optional<ServerConnection> current = online.getCurrentServer();
+			if (current.isEmpty() || current.get().getServerInfo().getName().equals(sourceName)) {
+				continue;
+			}
+			sendTo(current.get(), broadcast);
+			sent++;
+		}
+		logger.debug("OpenDonut: relayed a system message from '{}' to {} other backend(s)", sourceName, sent);
 	}
 
 	/**

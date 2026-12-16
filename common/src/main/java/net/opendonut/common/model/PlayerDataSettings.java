@@ -41,6 +41,11 @@ import java.util.regex.Pattern;
  *                         sent alongside every save and loaded on every join. Advancements live in
  *                         {@code world/advancements/<uuid>.json}, not in the player file, so they need their
  *                         own payload; when {@code player-data.enabled} is false this flag does nothing.
+ * @param syncStatistics when {@code true} (the default), statistics progress travels with the player data
+ *                       under the same lease and compare-and-set rule, exactly like advancements. Statistics
+ *                       live in their own per-player JSON file ({@code players/stats/<uuid>.json}), not in the
+ *                       player file, so they need their own payload; when {@code player-data.enabled} is false
+ *                       this flag does nothing.
  */
 public record PlayerDataSettings(
 		boolean enabled,
@@ -53,7 +58,8 @@ public record PlayerDataSettings(
 		int keepHistory,
 		int maxPayloadBytes,
 		int flushTimeoutSeconds,
-		boolean syncAdvancements) {
+		boolean syncAdvancements,
+		boolean syncStatistics) {
 
 	/** The only storage implemented in this version. */
 	public static final String STORAGE_SQLITE = "sqlite";
@@ -91,6 +97,7 @@ public record PlayerDataSettings(
 			20,
 			DEFAULT_MAX_PAYLOAD_BYTES,
 			10,
+			true,
 			true);
 
 	/**
@@ -266,6 +273,7 @@ public record PlayerDataSettings(
 				+ ", on flush failure " + onFlushFailure.name().toLowerCase(Locale.ROOT).replace('_', '-')
 				+ ", flush timeout " + flushTimeoutSeconds + " s"
 				+ ", history " + keepHistory + ", snapshot limit " + maxPayloadBytes + " bytes"
-				+ ", advancements " + (syncAdvancements ? "synced" : "local only");
+				+ ", advancements " + (syncAdvancements ? "synced" : "local only")
+				+ ", statistics " + (syncStatistics ? "synced" : "local only");
 	}
 }

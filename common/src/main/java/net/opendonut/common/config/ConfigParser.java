@@ -75,7 +75,8 @@ final class ConfigParser {
 			Set.of("enabled", "particle", "radius", "interval-ticks", "max-per-side");
 	private static final Set<String> PLAYER_DATA_KEYS = Set.of(
 			"enabled", "storage", "file", "sync-interval-seconds", "lease-seconds", "on-flush-failure",
-			"scope", "keep-history", "max-payload-bytes", "flush-timeout-seconds", "sync-advancements");
+			"scope", "keep-history", "max-payload-bytes", "flush-timeout-seconds", "sync-advancements",
+			"sync-statistics");
 	private static final Set<String> TIME_KEYS = Set.of(
 			"enabled", "authority", "clock", "report-interval-seconds", "sync-interval-seconds",
 			"log-divergence-ticks");
@@ -515,11 +516,13 @@ final class ConfigParser {
 				settings.flushTimeoutSeconds(), false);
 		Boolean syncAdvancements = yaml.readBoolean(entries, "sync-advancements", "player-data",
 				settings.syncAdvancements());
+		Boolean syncStatistics = yaml.readBoolean(entries, "sync-statistics", "player-data",
+				settings.syncStatistics());
 		yaml.reportUnknownKeys(entries, "player-data", PLAYER_DATA_KEYS, policy);
 
 		try {
 			return new PlayerDataSettings(enabled, storage, file, syncInterval, leaseSeconds, onFlushFailure,
-					scope, keepHistory, maxPayloadBytes, flushTimeout, syncAdvancements);
+					scope, keepHistory, maxPayloadBytes, flushTimeout, syncAdvancements, syncStatistics);
 		} catch (IllegalArgumentException e) {
 			yaml.report(IssueCode.INVALID_VALUE, "player-data", YamlAccess.lineOf(mapping), e.getMessage());
 			return settings;

@@ -480,6 +480,31 @@ public final class BridgeCodec {
 						relay.content());
 				case BridgeMessage.ChatBroadcast broadcast -> writeChat(out, broadcast.senderId(),
 						broadcast.senderName(), broadcast.content());
+				case BridgeMessage.StatisticsLoadRequest request -> {
+					writeUuid(out, request.playerId());
+					out.writeUTF(request.serverId());
+				}
+				case BridgeMessage.StatisticsLoadResponse response -> {
+					writeUuid(out, response.playerId());
+					out.writeBoolean(response.present());
+					out.writeLong(response.revision());
+					writeByteArray(out, response.payload());
+					out.writeUTF(response.detail());
+				}
+				case BridgeMessage.StatisticsSaveRequest request -> {
+					writeUuid(out, request.playerId());
+					out.writeUTF(request.serverId());
+					out.writeLong(request.baseRevision());
+					writeByteArray(out, request.payload());
+				}
+				case BridgeMessage.StatisticsSaveResult result -> {
+					writeUuid(out, result.playerId());
+					out.writeBoolean(result.accepted());
+					out.writeLong(result.revision());
+					out.writeUTF(result.detail());
+				}
+				case BridgeMessage.SystemRelay relay -> out.writeUTF(relay.contentJson());
+				case BridgeMessage.SystemBroadcast broadcast -> out.writeUTF(broadcast.contentJson());
 			}
 			out.flush();
 			return buffer.toByteArray();
@@ -544,6 +569,16 @@ public final class BridgeCodec {
 					readUuid(in), in.readUTF(), readChatContent(in));
 			case CHAT_BROADCAST -> new BridgeMessage.ChatBroadcast(
 					readUuid(in), in.readUTF(), readChatContent(in));
+			case STATISTICS_LOAD_REQUEST -> new BridgeMessage.StatisticsLoadRequest(
+					readUuid(in), in.readUTF());
+			case STATISTICS_LOAD_RESPONSE -> new BridgeMessage.StatisticsLoadResponse(
+					readUuid(in), in.readBoolean(), in.readLong(), readByteArray(in), in.readUTF());
+			case STATISTICS_SAVE_REQUEST -> new BridgeMessage.StatisticsSaveRequest(
+					readUuid(in), in.readUTF(), in.readLong(), readByteArray(in));
+			case STATISTICS_SAVE_RESULT -> new BridgeMessage.StatisticsSaveResult(
+					readUuid(in), in.readBoolean(), in.readLong(), in.readUTF());
+			case SYSTEM_RELAY -> new BridgeMessage.SystemRelay(in.readUTF());
+			case SYSTEM_BROADCAST -> new BridgeMessage.SystemBroadcast(in.readUTF());
 		};
 	}
 

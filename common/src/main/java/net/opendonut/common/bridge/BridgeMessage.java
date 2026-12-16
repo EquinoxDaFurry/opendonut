@@ -42,7 +42,10 @@ public sealed interface BridgeMessage
 		BridgeMessage.TransferPortal, BridgeMessage.PlacePortal,
 		BridgeMessage.AdvancementsLoadRequest, BridgeMessage.AdvancementsLoadResponse,
 		BridgeMessage.AdvancementsSaveRequest, BridgeMessage.AdvancementsSaveResult,
-		BridgeMessage.ChatRelay, BridgeMessage.ChatBroadcast {
+		BridgeMessage.ChatRelay, BridgeMessage.ChatBroadcast,
+		BridgeMessage.StatisticsLoadRequest, BridgeMessage.StatisticsLoadResponse,
+		BridgeMessage.StatisticsSaveRequest, BridgeMessage.StatisticsSaveResult,
+		BridgeMessage.SystemRelay, BridgeMessage.SystemBroadcast {
 
 	/**
 	 * The wire type of this message.
@@ -994,6 +997,256 @@ public sealed interface BridgeMessage
 		@Override
 		public MessageType type() {
 			return MessageType.CHAT_BROADCAST;
+		}
+	}
+
+	/**
+	 * Backend to proxy: request a player's stored statistics progress.
+	 *
+	 * <p>The statistics twin of {@code AdvancementsLoadRequest}: sent on the player's own connection right
+	 * after the advancement request for the same join.
+	 *
+	 * @param playerId the player
+	 * @param serverId the asking backend's id
+	 */
+	record StatisticsLoadRequest(
+			UUID playerId,
+			String serverId) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public StatisticsLoadRequest {
+			Objects.requireNonNull(playerId, "playerId");
+			Objects.requireNonNull(serverId, "serverId");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.STATISTICS_LOAD_REQUEST;
+		}
+	}
+
+	/**
+	 * Proxy to backend: the stored statistics progress of a player.
+	 *
+	 * <p>The payload is the raw bytes of the source backend's statistics JSON file. When {@code present} is
+	 * false the payload is empty and the destination keeps its own local file.
+	 *
+	 * @param playerId the player
+	 * @param present whether the store holds a payload
+	 * @param revision the revision of the stored payload
+	 * @param payload the raw statistics JSON bytes
+	 * @param detail a human readable status
+	 */
+	record StatisticsLoadResponse(
+			UUID playerId,
+			boolean present,
+			long revision,
+			byte[] payload,
+			String detail) implements BridgeMessage {
+
+		/**
+		 * Validates the record and copies the payload.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public StatisticsLoadResponse {
+			Objects.requireNonNull(playerId, "playerId");
+			Objects.requireNonNull(payload, "payload");
+			Objects.requireNonNull(detail, "detail");
+			payload = payload.clone();
+		}
+
+		@Override
+		public byte[] payload() {
+			return payload.clone();
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.STATISTICS_LOAD_RESPONSE;
+		}
+
+		// Records compare arrays by reference by default; a message is a value, so compare the payload bytes.
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof StatisticsLoadResponse response
+					&& playerId.equals(response.playerId)
+					&& present == response.present
+					&& revision == response.revision
+					&& Arrays.equals(payload, response.payload)
+					&& detail.equals(response.detail);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(playerId, present, revision, Arrays.hashCode(payload), detail);
+		}
+
+		@Override
+		public String toString() {
+			return "StatisticsLoadResponse[playerId=" + playerId + ", present=" + present + ", revision="
+					+ revision + ", payload=" + payload.length + " bytes, detail=" + detail + "]";
+		}
+	}
+
+	/**
+	 * Backend to proxy: store this statistics progress for a player.
+	 *
+	 * <p>Sent right after the matching {@code ADVANCEMENTS_SAVE_REQUEST}: on the periodic save, on
+	 * disconnect, and on the flush before a transfer. The store applies it compare-and-set on
+	 * {@code baseRevision}, exactly like player data and advancements, so a stale backend cannot overwrite a
+	 * fresher payload.
+	 *
+	 * @param playerId the player
+	 * @param serverId the saving backend's id
+	 * @param baseRevision the revision the sender based this payload on
+	 * @param payload the raw statistics JSON bytes
+	 */
+	record StatisticsSaveRequest(
+			UUID playerId,
+			String serverId,
+			long baseRevision,
+			byte[] payload) implements BridgeMessage {
+
+		/**
+		 * Validates the record and copies the payload.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public StatisticsSaveRequest {
+			Objects.requireNonNull(playerId, "playerId");
+			Objects.requireNonNull(serverId, "serverId");
+			Objects.requireNonNull(payload, "payload");
+			payload = payload.clone();
+		}
+
+		@Override
+		public byte[] payload() {
+			return payload.clone();
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.STATISTICS_SAVE_REQUEST;
+		}
+
+		// Records compare arrays by reference by default; a message is a value, so compare the payload bytes.
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof StatisticsSaveRequest request
+					&& playerId.equals(request.playerId)
+					&& serverId.equals(request.serverId)
+					&& baseRevision == request.baseRevision
+					&& Arrays.equals(payload, request.payload);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(playerId, serverId, baseRevision, Arrays.hashCode(payload));
+		}
+
+		@Override
+		public String toString() {
+			return "StatisticsSaveRequest[playerId=" + playerId + ", serverId=" + serverId + ", baseRevision="
+					+ baseRevision + ", payload=" + payload.length + " bytes]";
+		}
+	}
+
+	/**
+	 * Proxy to backend: the store's answer to a {@code STATISTICS_SAVE_REQUEST}.
+	 *
+	 * @param playerId the player
+	 * @param accepted whether the payload was stored
+	 * @param revision the revision after the attempt
+	 * @param detail a human readable status
+	 */
+	record StatisticsSaveResult(
+			UUID playerId,
+			boolean accepted,
+			long revision,
+			String detail) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public StatisticsSaveResult {
+			Objects.requireNonNull(playerId, "playerId");
+			Objects.requireNonNull(detail, "detail");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.STATISTICS_SAVE_RESULT;
+		}
+	}
+
+	/**
+	 * Backend to proxy: a vanilla system message that was broadcast on this backend, to be shown on the
+	 * others.
+	 *
+	 * <p>Join and leave lines, death messages and advancement announcements are the system chat messages
+	 * vanilla already broadcasts to a server's players; in one shared world, the players on every other
+	 * backend should see them too. The content travels as the message component serialised to JSON: system
+	 * chat is not signed, so relaying the component keeps the vanilla formatting and per-client translation
+	 * intact.
+	 *
+	 * @param contentJson the message component, serialised to JSON
+	 */
+	record SystemRelay(String contentJson) implements BridgeMessage {
+
+		/** The most characters a relayed component may carry. Death messages and advancement announcements
+		 * are far below this; the cap exists so a hostile or buggy frame cannot push an absurd string
+		 * through the (already bounded) 64 KiB payload. */
+		public static final int MAX_CONTENT_CHARS = 8192;
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if the content is missing
+		 */
+		public SystemRelay {
+			Objects.requireNonNull(contentJson, "contentJson");
+			if (contentJson.length() > MAX_CONTENT_CHARS) {
+				throw new IllegalArgumentException("a relayed system message may carry at most "
+						+ MAX_CONTENT_CHARS + " characters, got " + contentJson.length());
+			}
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.SYSTEM_RELAY;
+		}
+	}
+
+	/**
+	 * Proxy to backend: show this system message on this server.
+	 *
+	 * <p>Sent to every backend except the source of the matching {@code SYSTEM_RELAY}, which has already
+	 * shown it the vanilla way. The receiving backend displays it as a system message and must not send it
+	 * back to the proxy; the display guard makes re-relaying a broadcast impossible.
+	 *
+	 * @param contentJson the message component, serialised to JSON
+	 */
+	record SystemBroadcast(String contentJson) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if the content is missing
+		 */
+		public SystemBroadcast {
+			Objects.requireNonNull(contentJson, "contentJson");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.SYSTEM_BROADCAST;
 		}
 	}
 }

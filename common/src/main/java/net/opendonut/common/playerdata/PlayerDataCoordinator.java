@@ -253,6 +253,83 @@ public final class PlayerDataCoordinator {
 	}
 
 	/**
+	 * The outcome of a {@link #handleStatisticsLoadRequest}.
+	 *
+	 * @param present whether a payload exists for the player
+	 * @param revision the stored revision (0 when none)
+	 * @param payload the raw statistics JSON bytes, empty when {@code present} is false
+	 * @param detail an explanation, for the log and for the backend
+	 */
+	public record StatisticsLoadOutcome(boolean present, long revision, byte[] payload, String detail) {
+	}
+
+	/**
+	 * Handles a backend's statistics load request: answer with the stored payload, if any.
+	 *
+	 * <p>Exactly like advancements, this does not touch the lease: the matching
+	 * {@code PLAYER_DATA_LOAD_REQUEST} on the same connection is what moves authority, and statistics simply
+	 * ride along with it.
+	 *
+	 * @param playerId the player
+	 * @param serverId the asking backend
+	 * @param nowMillis the current time
+	 * @return the outcome
+	 */
+	public StatisticsLoadOutcome handleStatisticsLoadRequest(UUID playerId, String serverId, long nowMillis) {
+		Optional<PlayerDataStore.StoredStatistics> stored = store.loadStatistics(playerId);
+		if (stored.isEmpty()) {
+			return new StatisticsLoadOutcome(false, 0L, new byte[0],
+					"no statistics are stored for this player yet; keep the local file");
+		}
+		PlayerDataStore.StoredStatistics statistics = stored.get();
+		return new StatisticsLoadOutcome(true, statistics.revision(), statistics.payload().clone(),
+				"statistics revision " + statistics.revision() + ", " + statistics.payload().length
+						+ " bytes, written by '" + statistics.updatedBy() + "'");
+	}
+
+	/**
+	 * Handles a backend's statistics save request: same rules as a snapshot save — size limit, lease check,
+	 * then compare-and-set in the store.
+	 *
+	 * @param playerId the player
+	 * @param serverId the writing backend, which must be the lease holder
+	 * @param baseRevision the revision the writer based the payload on
+	 * @param payload the raw statistics JSON bytes
+	 * @param nowMillis the current time
+	 * @return the outcome
+	 */
+	public SaveOutcome handleStatisticsSaveRequest(
+			UUID playerId, String serverId, long baseRevision, byte[] payload, long nowMillis) {
+
+		if (payload.length > settings.maxPayloadBytes()) {
+			return new SaveOutcome(false, currentStatisticsRevision(playerId),
+					"the statistics payload is " + payload.length + " bytes, over the configured limit of "
+							+ settings.maxPayloadBytes() + "; it was not stored");
+		}
+
+		Optional<PlayerDataStore.LeaseState> lease = store.lease(playerId);
+		if (lease.isPresent() && !lease.get().ownerServer().equals(serverId) && !lease.get().isExpired(nowMillis)) {
+			return new SaveOutcome(false, lease.get().revision(),
+					"the lease is held by '" + lease.get().ownerServer() + "' and has not expired, so '" + serverId
+							+ "' may not write; the statistics payload was not stored");
+		}
+
+		PlayerDataStore.SaveOutcome outcome =
+				store.saveStatistics(playerId, baseRevision, payload, serverId, nowMillis);
+		return new SaveOutcome(outcome.accepted(), outcome.newRevision(), outcome.detail());
+	}
+
+	/**
+	 * The current revision of a player's statistics payload, 0 when none exists.
+	 *
+	 * @param playerId the player
+	 * @return the revision
+	 */
+	private long currentStatisticsRevision(UUID playerId) {
+		return store.loadStatistics(playerId).map(PlayerDataStore.StoredStatistics::revision).orElse(0L);
+	}
+
+	/**
 	 * The current revision of a player's advancements payload, 0 when none exists.
 	 *
 	 * @param playerId the player

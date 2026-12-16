@@ -14,6 +14,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -106,7 +107,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	private WorldTimeSync worldTimeSync;
 	private RegionContainment containment;
 	private AdvancementSync advancementSync;
+	private StatisticsSync statisticsSync;
 	private ChatSync chatSync;
+	private SystemMessageSync systemMessageSync;
 	private Optional<BorderParticles> borderParticles = Optional.empty();
 	private Path configPath;
 	private Path configDirectory;
@@ -204,7 +207,13 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		backend.containment = RegionContainment.create(server, config, identity.get(), logger).orElse(null);
 		backend.advancementSync =
 				AdvancementSync.create(server, config, backend.bridge, identity.get().id(), logger).orElse(null);
+		backend.statisticsSync =
+				StatisticsSync.create(server, config, backend.bridge, identity.get().id(), logger).orElse(null);
 		backend.chatSync = ChatSync.create(server, config, backend.bridge, logger).orElse(null);
+		// The system-message relay shares the chat gate and the bridge finding, so it stays quiet when
+		// ChatSync has already reported the reason it is off.
+		backend.systemMessageSync =
+				SystemMessageSync.create(server, config, backend.bridge, logger).orElse(null);
 		backend.borderParticles = BorderParticles.create(config.borderParticles(), logger);
 		// The full "who am I and where am I" summary is logged by completeStartup, once the world is known.
 		return Optional.of(backend);
@@ -515,6 +524,10 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		if (advancementSync != null) {
 			advancementSync.onPlayerJoin(player);
 		}
+		// Statistics likewise, right after the advancement request.
+		if (statisticsSync != null) {
+			statisticsSync.onPlayerJoin(player);
+		}
 		if (containment != null) {
 			containment.onPlayerJoin(player);
 		}
@@ -532,6 +545,9 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 		if (advancementSync != null) {
 			advancementSync.onPlayerDisconnect(player);
+		}
+		if (statisticsSync != null) {
+			statisticsSync.onPlayerDisconnect(player);
 		}
 		tracker.forget(player.getUUID());
 		borderParticles.ifPresent(particles -> particles.forget(player.getUUID()));
@@ -610,6 +626,11 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		// Advancement saving runs even when transfers are disabled, for the same reason as player data.
 		if (advancementSync != null) {
 			advancementSync.tick(server);
+		}
+
+		// Statistics saving likewise.
+		if (statisticsSync != null) {
+			statisticsSync.tick(server);
 		}
 
 		if (bridge == null || !transfersEnabled) {
@@ -1129,6 +1150,10 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		if (advancementSync != null) {
 			advancementSync.onFlushRequest(request);
 		}
+		// Statistics likewise.
+		if (statisticsSync != null) {
+			statisticsSync.onFlushRequest(request);
+		}
 	}
 
 	@Override
@@ -1156,6 +1181,27 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	public void onChatBroadcast(BridgeMessage.ChatBroadcast broadcast) {
 		if (chatSync != null) {
 			chatSync.onBroadcast(broadcast);
+		}
+	}
+
+	@Override
+	public void onStatisticsLoadResponse(BridgeMessage.StatisticsLoadResponse response) {
+		if (statisticsSync != null) {
+			statisticsSync.onLoadResponse(response);
+		}
+	}
+
+	@Override
+	public void onStatisticsSaveResult(BridgeMessage.StatisticsSaveResult result) {
+		if (statisticsSync != null) {
+			statisticsSync.onSaveResult(result);
+		}
+	}
+
+	@Override
+	public void onSystemBroadcast(BridgeMessage.SystemBroadcast broadcast) {
+		if (systemMessageSync != null) {
+			systemMessageSync.onBroadcast(broadcast);
 		}
 	}
 
@@ -1239,6 +1285,19 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 	}
 
+	/**
+	 * A vanilla system message was broadcast, from {@code ServerMessageEvents.GAME_MESSAGE}: a join or leave
+	 * line, a death message, an advancement announcement. Relayed to the other backends when the system
+	 * relay is on.
+	 *
+	 * @param message the broadcast component
+	 */
+	public void onGameMessage(Component message) {
+		if (systemMessageSync != null) {
+			systemMessageSync.onGameMessage(message);
+		}
+	}
+
 	/** @return the configuration this backend is running on */
 	public OpenDonutConfig config() {
 		return config;
@@ -1252,6 +1311,11 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	/** @return the advancement synchroniser, or empty when it is not active */
 	public Optional<AdvancementSync> advancementSync() {
 		return Optional.ofNullable(advancementSync);
+	}
+
+	/** @return the statistics synchroniser, or empty when it is not active */
+	public Optional<StatisticsSync> statisticsSync() {
+		return Optional.ofNullable(statisticsSync);
 	}
 
 	/** @return the chat relay, or empty when {@code chat.enabled} is false */
@@ -1356,6 +1420,14 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 				.append(System.lineSeparator());
 		out.append("  world time  : ")
 				.append(worldTimeSync == null ? "disabled (time.enabled: false)" : worldTimeSync.describe())
+				.append(System.lineSeparator());
+		out.append("  statistics  : ")
+				.append(statisticsSync == null ? "local only (player-data.sync-statistics: false)"
+						: statisticsSync.describe())
+				.append(System.lineSeparator());
+		out.append("  system msgs : ")
+				.append(systemMessageSync == null ? "disabled (chat.enabled: false)"
+						: systemMessageSync.describe())
 				.append(System.lineSeparator());
 		bridge().ifPresent(b -> out.append("  bridge      : ").append(b.sentFrames()).append(" sent, ")
 				.append(b.receivedFrames()).append(" received, ").append(b.rejectedFrames())

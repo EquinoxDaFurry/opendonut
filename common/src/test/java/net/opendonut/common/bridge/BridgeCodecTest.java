@@ -265,6 +265,66 @@ class BridgeCodecTest {
 		}
 
 		@Test
+		@DisplayName("STATISTICS_LOAD_REQUEST / STATISTICS_SAVE_REQUEST survive a round trip")
+		void statisticsRequests() {
+			UUID playerId = UUID.randomUUID();
+			BridgeMessage.StatisticsLoadRequest load =
+					new BridgeMessage.StatisticsLoadRequest(playerId, "west");
+			assertEquals(load, decodeOrFail(
+					BridgeCodec.encode(load, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.StatisticsSaveRequest save = new BridgeMessage.StatisticsSaveRequest(
+					playerId, "west", 3L, "{\"minecraft:custom\":{\"minecraft:deaths\":4}}".getBytes());
+			assertEquals(save, decodeOrFail(
+					BridgeCodec.encode(save, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+		}
+
+		@Test
+		@DisplayName("STATISTICS_LOAD_RESPONSE / STATISTICS_SAVE_RESULT survive a round trip, empty payload included")
+		void statisticsResponses() {
+			UUID playerId = UUID.randomUUID();
+			BridgeMessage.StatisticsLoadResponse empty = new BridgeMessage.StatisticsLoadResponse(
+					playerId, false, 0L, new byte[0], "no stored statistics");
+			assertEquals(empty, decodeOrFail(
+					BridgeCodec.encode(empty, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.StatisticsLoadResponse present = new BridgeMessage.StatisticsLoadResponse(
+					playerId, true, 5L, new byte[] {5, 6, 7}, "ok");
+			BridgeMessage.StatisticsLoadResponse received = assertInstanceOf(
+					BridgeMessage.StatisticsLoadResponse.class, decodeOrFail(
+							BridgeCodec.encode(present, SECRET, NOW, BridgeCodec.randomNonce()),
+							SECRET, new NonceCache()));
+			assertEquals(present, received);
+			assertArrayEquals(new byte[] {5, 6, 7}, received.payload());
+
+			BridgeMessage.StatisticsSaveResult result =
+					new BridgeMessage.StatisticsSaveResult(playerId, true, 6L, "stored");
+			assertEquals(result, decodeOrFail(
+					BridgeCodec.encode(result, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+		}
+
+		@Test
+		@DisplayName("SYSTEM_RELAY / SYSTEM_BROADCAST survive a round trip with unicode content")
+		void systemMessages() {
+			BridgeMessage.SystemRelay relay =
+					new BridgeMessage.SystemRelay("{\"text\":\"Steve joined the game\"}".repeat(1) + " ✓");
+			assertEquals(relay, decodeOrFail(
+					BridgeCodec.encode(relay, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
+
+			BridgeMessage.SystemBroadcast broadcast =
+					new BridgeMessage.SystemBroadcast("{\"translate\":\"multiplayer.player.joined\"} ✓");
+			assertEquals(broadcast, decodeOrFail(
+					BridgeCodec.encode(broadcast, SECRET, NOW, BridgeCodec.randomNonce()), SECRET,
+					new NonceCache()));
+		}
+
+		@Test
+		@DisplayName("an absurdly long system message is refused at construction, so it can never be encoded or decoded")
+		void systemMessageTooLongRejected() {
+			assertThrows(IllegalArgumentException.class, () -> new BridgeMessage.SystemRelay("x".repeat(9000)));
+		}
+
+		@Test
 		@DisplayName("CHAT_RELAY / CHAT_BROADCAST survive a round trip with unicode content")
 		void chatMessages() {
 			UUID senderId = UUID.randomUUID();

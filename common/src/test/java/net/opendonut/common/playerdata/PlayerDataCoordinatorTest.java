@@ -24,7 +24,7 @@ class PlayerDataCoordinatorTest {
 	private static PlayerDataSettings enabled() {
 		return new PlayerDataSettings(true, "sqlite", "playerdata.db", 60, 60,
 				PlayerDataSettings.OnFlushFailure.REFUSE_TRANSFER, PlayerDataSettings.SyncScope.SESSION, 20,
-				48 * 1024, 10, true);
+				48 * 1024, 10, true, true);
 	}
 
 	private static byte[] envelopeOf(byte[] payload) {

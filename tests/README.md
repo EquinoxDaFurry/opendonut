@@ -192,6 +192,22 @@ anti-oscillation margin, and the failure policy.
 | 45 | With `chat.enabled: true`, send a chat message on `west` while a second player is on `east` | The proxy logs `relayed chat from '<you>' on 'west' to 1 other backend(s)`; the player on `east` sees an unsigned `<you> message` line; the sender on `west` sees their normal signed chat, not a relay |
 | 46 | Send a chat message on `east` | The player on `west` sees the relay; the player on `east` does not see it twice (no loop) |
 
+### Checklist: statistics sync (needs `player-data.sync-statistics: true`, the default while player-data is on)
+
+| # | Do this | Expect |
+|---|---|---|
+| 47 | On `west`, run in place or mine a few blocks so a statistic moves (check the statistics screen for a number you can remember), wait one `sync-interval-seconds` or cross the boundary | The proxy logs `sent the stored statistics of <uuid> to 'east'`, and `east` logs `applied the stored statistics of <you> (N bytes, revision R)`; your statistics screen on `east` shows the same numbers immediately (live counters applied, no relog needed) |
+| 48 | Earn more statistics on `east`, cross back to `west` | `west` applies the stored payload too — counts follow you both ways, revisions moving (`stored the statistics of ... as revision N`) |
+
+### Checklist: system messages across servers (needs `chat.enabled: true`; wire ids 27–28)
+
+| # | Do this | Expect |
+|---|---|---|
+| 49 | With a second player on `east`, log in on `west` | The player on `east` sees the vanilla join line for you; the proxy logs a system-message relay at debug level; your own join line on `west` is not shown twice and is not relayed back to `east` a second time |
+| 50 | Die on `west` (e.g. `/kill`) while the other player watches from `east` | The death message you see on `west` also appears on `east`, styled as vanilla shows it |
+| 51 | Earn an advancement on `west` with the second player on `east` | The advancement announcement line appears on `east` as well |
+| 52 | Log out and back in a few times | No message storms: each join/leave line appears exactly once per backend, and a relayed line never triggers another relay (the display guard) |
+
 ### What a boundary crossing should look like
 
 Backend `west`:

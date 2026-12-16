@@ -33,12 +33,16 @@ public final class InMemoryPlayerDataStore implements PlayerDataStore {
 	private record AdvancementEntry(long revision, byte[] payload, long updatedAtMillis, String updatedBy) {
 	}
 
+	private record StatisticsEntry(long revision, byte[] payload, long updatedAtMillis, String updatedBy) {
+	}
+
 	private record Lease(String ownerServer, long revision, long expiresAtMillis) {
 	}
 
 	private final Object lock = new Object();
 	private final Map<UUID, Entry> snapshots = new HashMap<>();
 	private final Map<UUID, AdvancementEntry> advancements = new HashMap<>();
+	private final Map<UUID, StatisticsEntry> statistics = new HashMap<>();
 	private final Map<UUID, Lease> leases = new HashMap<>();
 	private final Map<UUID, Deque<Entry>> history = new HashMap<>();
 
@@ -173,6 +177,34 @@ public final class InMemoryPlayerDataStore implements PlayerDataStore {
 	}
 
 	@Override
+	public Optional<StoredStatistics> loadStatistics(UUID playerId) {
+		synchronized (lock) {
+			return Optional.ofNullable(statistics.get(playerId)).map(entry -> new StoredStatistics(
+					entry.revision(), entry.payload().clone(), entry.updatedAtMillis(), entry.updatedBy()));
+		}
+	}
+
+	@Override
+	public SaveOutcome saveStatistics(UUID playerId, long baseRevision, byte[] payload, String serverId,
+			long nowMillis) {
+		synchronized (lock) {
+			StatisticsEntry current = statistics.get(playerId);
+			long currentRevision = current == null ? 0L : current.revision();
+
+			if (currentRevision != baseRevision) {
+				return SaveOutcome.refused(currentRevision, "the store holds revision " + currentRevision
+						+ " but the writer was based on " + baseRevision
+						+ "; the statistics payload it produced is stale and was not applied");
+			}
+
+			long newRevision = currentRevision + 1;
+			statistics.put(playerId,
+					new StatisticsEntry(newRevision, payload.clone(), nowMillis, serverId));
+			return SaveOutcome.accepted(newRevision);
+		}
+	}
+
+	@Override
 	public String describe() {
 		synchronized (lock) {
 			int playersWithSnapshots = snapshots.size();
@@ -193,6 +225,7 @@ public final class InMemoryPlayerDataStore implements PlayerDataStore {
 		synchronized (lock) {
 			snapshots.clear();
 			advancements.clear();
+			statistics.clear();
 			leases.clear();
 			history.clear();
 		}

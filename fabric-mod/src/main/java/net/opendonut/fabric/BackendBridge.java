@@ -139,6 +139,27 @@ final class BackendBridge {
 		 * @param broadcast the message to display locally
 		 */
 		void onChatBroadcast(BridgeMessage.ChatBroadcast broadcast);
+
+		/**
+		 * The proxy answered a statistics load request.
+		 *
+		 * @param response the response
+		 */
+		void onStatisticsLoadResponse(BridgeMessage.StatisticsLoadResponse response);
+
+		/**
+		 * The proxy reported the outcome of a statistics save.
+		 *
+		 * @param result the outcome
+		 */
+		void onStatisticsSaveResult(BridgeMessage.StatisticsSaveResult result);
+
+		/**
+		 * The proxy relays a system message from another backend.
+		 *
+		 * @param broadcast the message to display locally
+		 */
+		void onSystemBroadcast(BridgeMessage.SystemBroadcast broadcast);
 	}
 
 	private final byte[] secret;
@@ -283,6 +304,18 @@ final class BackendBridge {
 			case BridgeMessage.ChatRelay ignored -> logger.warn(
 					"OpenDonut: the proxy sent a CHAT_RELAY to a backend; only backends relay chat out. "
 							+ "Ignoring it.");
+			case BridgeMessage.StatisticsLoadResponse response -> listener.onStatisticsLoadResponse(response);
+			case BridgeMessage.StatisticsSaveResult result -> listener.onStatisticsSaveResult(result);
+			case BridgeMessage.SystemBroadcast broadcast -> listener.onSystemBroadcast(broadcast);
+			case BridgeMessage.StatisticsLoadRequest ignored -> logger.warn(
+					"OpenDonut: the proxy sent a STATISTICS_LOAD_REQUEST to a backend; only backends ask "
+							+ "for statistics. Ignoring it.");
+			case BridgeMessage.StatisticsSaveRequest ignored -> logger.warn(
+					"OpenDonut: the proxy sent a STATISTICS_SAVE_REQUEST to a backend; only backends save "
+							+ "statistics. Ignoring it.");
+			case BridgeMessage.SystemRelay ignored -> logger.warn(
+					"OpenDonut: the proxy sent a SYSTEM_RELAY to a backend; only backends relay system "
+							+ "messages out. Ignoring it.");
 		}
 	}
 
@@ -441,6 +474,34 @@ final class BackendBridge {
 	static BridgeMessage.AdvancementsSaveRequest advancementsSaveRequest(
 			UUID playerId, String serverId, long baseRevision, byte[] payload) {
 		return new BridgeMessage.AdvancementsSaveRequest(playerId, serverId, baseRevision, payload);
+	}
+
+	/**
+	 * Builds the request for a player's stored statistics progress.
+	 *
+	 * <p>Sent on the player's own connection right after the {@code ADVANCEMENTS_LOAD_REQUEST} for the same
+	 * join, so the answers arrive together.
+	 *
+	 * @param player the player whose statistics are wanted
+	 * @param serverId this backend's id
+	 * @return the message
+	 */
+	static BridgeMessage.StatisticsLoadRequest statisticsLoadRequest(ServerPlayer player, String serverId) {
+		return new BridgeMessage.StatisticsLoadRequest(player.getUUID(), serverId);
+	}
+
+	/**
+	 * Builds a save request for a player's statistics progress.
+	 *
+	 * @param playerId the player
+	 * @param serverId this backend's id
+	 * @param baseRevision the revision the payload was based on
+	 * @param payload the raw statistics JSON bytes
+	 * @return the message
+	 */
+	static BridgeMessage.StatisticsSaveRequest statisticsSaveRequest(
+			UUID playerId, String serverId, long baseRevision, byte[] payload) {
+		return new BridgeMessage.StatisticsSaveRequest(playerId, serverId, baseRevision, payload);
 	}
 
 	/**

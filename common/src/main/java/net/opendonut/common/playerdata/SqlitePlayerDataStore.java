@@ -19,7 +19,7 @@ import java.util.UUID;
  * or network reachability.
  *
  * <h2>Schema</h2>
- * Four tables, mirroring the design in {@code docs/plan-player-data-sync.md}:
+ * Five tables, mirroring the design in {@code docs/plan-player-data-sync.md}:
  * <ul>
  *   <li>{@code player_data} — the current snapshot per player, with its revision, the writing server's
  *       Minecraft data version, mod fingerprint, payload (the {@link SnapshotCodec} envelope, compressed),
@@ -30,7 +30,9 @@ import java.util.UUID;
  *       vanished" is a question with an answer;</li>
  *   <li>{@code player_advancements} — the current advancement progress per player (the raw
  *       {@code world/advancements/<uuid>.json} bytes) with its own revision counter, written under the
- *       same lease as the snapshot.</li>
+ *       same lease as the snapshot;</li>
+ *   <li>{@code player_statistics} — the current statistics progress per player (the raw
+ *       {@code players/stats/<uuid>.json} bytes), stored exactly like advancements.</li>
  * </ul>
  *
  * <h2>Concurrency</h2>
@@ -79,6 +81,13 @@ public final class SqlitePlayerDataStore implements PlayerDataStore {
 			CREATE INDEX IF NOT EXISTS player_data_history_player
 			    ON player_data_history (player_uuid, revision DESC);
 			CREATE TABLE IF NOT EXISTS player_advancements (
+			    player_uuid  TEXT PRIMARY KEY,
+			    revision     INTEGER NOT NULL DEFAULT 0,
+			    payload      BLOB NOT NULL,
+			    updated_at   INTEGER NOT NULL,
+			    updated_by   TEXT NOT NULL
+			);
+			CREATE TABLE IF NOT EXISTS player_statistics (
 			    player_uuid  TEXT PRIMARY KEY,
 			    revision     INTEGER NOT NULL DEFAULT 0,
 			    payload      BLOB NOT NULL,
@@ -408,6 +417,82 @@ public final class SqlitePlayerDataStore implements PlayerDataStore {
 			} catch (SQLException | RuntimeException e) {
 				connection.rollback();
 				throw new IllegalStateException("could not store the advancements for " + playerId + ": "
+						+ e.getMessage(), e);
+			}
+		} catch (SQLException e) {
+			throw new IllegalStateException("could not configure the transaction: " + e.getMessage(), e);
+		} finally {
+			try {
+				connection.setAutoCommit(true);
+			} catch (SQLException e) {
+				throw new IllegalStateException("could not restore auto-commit: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	@Override
+	public synchronized Optional<StoredStatistics> loadStatistics(UUID playerId) {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT revision, payload, updated_at, updated_by FROM player_statistics "
+						+ "WHERE player_uuid = ?")) {
+			statement.setString(1, playerId.toString());
+			try (ResultSet rows = statement.executeQuery()) {
+				if (!rows.next()) {
+					return Optional.empty();
+				}
+				return Optional.of(new StoredStatistics(rows.getLong("revision"), rows.getBytes("payload"),
+						rows.getLong("updated_at"), rows.getString("updated_by")));
+			}
+		} catch (SQLException e) {
+			throw new IllegalStateException("could not read the statistics for " + playerId + ": "
+					+ e.getMessage(), e);
+		}
+	}
+
+	@Override
+	public synchronized SaveOutcome saveStatistics(UUID playerId, long baseRevision, byte[] payload,
+			String serverId, long nowMillis) {
+		boolean previousAutoCommit;
+		try {
+			previousAutoCommit = connection.getAutoCommit();
+			connection.setAutoCommit(false);
+			try {
+				long currentRevision;
+				try (PreparedStatement statement = connection.prepareStatement(
+						"SELECT revision FROM player_statistics WHERE player_uuid = ?")) {
+					statement.setString(1, playerId.toString());
+					try (ResultSet rows = statement.executeQuery()) {
+						currentRevision = rows.next() ? rows.getLong("revision") : 0L;
+					}
+				}
+
+				if (currentRevision != baseRevision) {
+					connection.rollback();
+					return SaveOutcome.refused(currentRevision, "the store holds revision " + currentRevision
+							+ " but the writer was based on " + baseRevision
+							+ "; the statistics payload it produced is stale and was not applied");
+				}
+
+				long newRevision = currentRevision + 1;
+				try (PreparedStatement statement = connection.prepareStatement(
+						"INSERT INTO player_statistics (player_uuid, revision, payload, updated_at, updated_by)"
+								+ " VALUES (?, ?, ?, ?, ?)"
+								+ " ON CONFLICT(player_uuid) DO UPDATE SET revision = excluded.revision,"
+								+ " payload = excluded.payload, updated_at = excluded.updated_at,"
+								+ " updated_by = excluded.updated_by")) {
+					statement.setString(1, playerId.toString());
+					statement.setLong(2, newRevision);
+					statement.setBytes(3, payload);
+					statement.setLong(4, nowMillis);
+					statement.setString(5, serverId);
+					statement.executeUpdate();
+				}
+
+				connection.commit();
+				return SaveOutcome.accepted(newRevision);
+			} catch (SQLException | RuntimeException e) {
+				connection.rollback();
+				throw new IllegalStateException("could not store the statistics for " + playerId + ": "
 						+ e.getMessage(), e);
 			}
 		} catch (SQLException e) {

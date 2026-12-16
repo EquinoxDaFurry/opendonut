@@ -47,6 +47,7 @@ prove who they are (world name, seed, region, version) before they receive anyon
   survive a transfer. The proxy stores one versioned snapshot per player (SQLite) and leases it to the
   server the player is on. Off by default until you turn it on.
 - **Advancement sync** — advancement progress travels with the player under the same lease.
+- **Statistics sync** — the statistics screen follows the player too, under the same rules.
 - **Dimension sync** — a player who leaves the Nether on one backend arrives in the Nether on the next,
   at the same coordinates.
 - **Portal replication** — the far side of a portal that straddles a boundary is rebuilt on the
@@ -54,6 +55,8 @@ prove who they are (world name, seed, region, version) before they receive anyon
 - **World time sync** — one backend is the time authority and the proxy keeps every other backend's
   clock in step, so the sun is in the same place on both sides of a border.
 - **Cross-server chat** — chat on one backend is relayed to the others as plain text. Off by default.
+- **Cross-server announcements** — with the chat relay on, join and leave lines, death messages and
+  advancement announcements are shown on every backend, so the network reads as one server.
 - **Hard region containment** — a backend never lets its neighbour's land become real: no mob spawning or
   chunk loading past the border, no block interaction outside the region, and dropped items are pushed
   back inside. On by default.
@@ -63,14 +66,14 @@ prove who they are (world name, seed, region, version) before they receive anyon
 
 ## Current status
 
-OpenDonut is at **0.1.0-dev**. Transfers, verification, player data, advancements, dimensions, portals,
-time sync and containment are implemented and were exercised live on a two-server test network (see
-`tests/results/`). What is *not* here yet:
+OpenDonut is at **0.1.0-dev**. Transfers, verification, player data, advancements, statistics, dimensions,
+portals, time sync, chat and announcement relay, and containment are implemented and were exercised live
+on a two-server test network (see `tests/results/`). What is *not* here yet:
 
 - Block edits and container contents are per-server — the worlds are separate files; only the shared
   seed makes unexplored terrain match.
 - Mobs, pets and item entities don't cross a boundary.
-- Statistics, scoreboards, teams, respawn points and game mode stay per-server.
+- Scoreboards, teams, respawn points and game mode stay per-server.
 - Arrival is a teleport, not a seamless hand-off.
 
 See [docs/architecture.md](docs/architecture.md) for the design, the reasoning and the full list of

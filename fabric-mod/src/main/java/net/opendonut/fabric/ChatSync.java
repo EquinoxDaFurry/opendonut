@@ -86,11 +86,15 @@ final class ChatSync {
 	 * The proxy broadcast a chat message from another backend: show it to every local player as an unsigned
 	 * relay. It is never relayed again.
 	 *
+	 * <p>The display goes through {@link SystemMessageSync#show}, which marks the message as
+	 * OpenDonut-relayed: a displayed broadcast is itself a system message, and without the mark the
+	 * system-message relay would pick it up and send it round the network again.
+	 *
 	 * @param broadcast the broadcast
 	 */
 	void onBroadcast(BridgeMessage.ChatBroadcast broadcast) {
-		server.getPlayerList().broadcastSystemMessage(
-				Component.literal("<" + broadcast.senderName() + "> " + broadcast.content()), false);
+		SystemMessageSync.show(server,
+				Component.literal("<" + broadcast.senderName() + "> " + broadcast.content()));
 		broadcastsShown++;
 		logger.debug("OpenDonut: showed a relayed chat message from '{}' to the local players",
 				broadcast.senderName());

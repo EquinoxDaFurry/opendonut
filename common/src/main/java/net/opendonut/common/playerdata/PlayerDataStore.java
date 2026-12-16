@@ -59,6 +59,18 @@ public interface PlayerDataStore extends AutoCloseable {
 	}
 
 	/**
+	 * Statistics progress as the store holds it: the raw bytes of the player's
+	 * {@code players/stats/<uuid>.json} file.
+	 *
+	 * @param revision the revision this payload was stored as; a writer must quote it as its base
+	 * @param payload the raw statistics JSON bytes
+	 * @param updatedAtMillis when it was written
+	 * @param updatedBy which server wrote it
+	 */
+	record StoredStatistics(long revision, byte[] payload, long updatedAtMillis, String updatedBy) {
+	}
+
+	/**
 	 * The outcome of a write.
 	 *
 	 * @param accepted whether the snapshot was stored
@@ -203,6 +215,31 @@ public interface PlayerDataStore extends AutoCloseable {
 	 * @return the outcome
 	 */
 	SaveOutcome saveAdvancements(UUID playerId, long baseRevision, byte[] payload, String serverId,
+			long nowMillis);
+
+	/**
+	 * Reads the stored statistics progress for a player.
+	 *
+	 * <p>Statistics live in their own per-player file on each backend, exactly like advancements, so the
+	 * store keeps them in their own table with their own revision counter; the lease on the player data is
+	 * what serialises writers, the same as for snapshots.
+	 *
+	 * @param playerId the player
+	 * @return the payload, or empty when nothing has ever been stored for them
+	 */
+	Optional<StoredStatistics> loadStatistics(UUID playerId);
+
+	/**
+	 * Writes statistics progress, if and only if the store still holds the revision the writer based it on.
+	 *
+	 * @param playerId the player
+	 * @param baseRevision the revision the caller read (0 for a player with nothing stored)
+	 * @param payload the raw statistics JSON bytes
+	 * @param serverId the server writing, recorded for the log
+	 * @param nowMillis the current time
+	 * @return the outcome
+	 */
+	SaveOutcome saveStatistics(UUID playerId, long baseRevision, byte[] payload, String serverId,
 			long nowMillis);
 
 	/**

@@ -299,6 +299,12 @@ Design notes:
 | `ADVANCEMENTS_SAVE_RESULT` | proxy → backend | Whether the advancement payload was stored, and the new revision |
 | `CHAT_RELAY` | backend → proxy | "Player X said this in chat" — plain text only, signatures are never forwarded |
 | `CHAT_BROADCAST` | proxy → backend | "Show this chat line from player X locally" — sent to every backend except the source |
+| `STATISTICS_LOAD_REQUEST` | backend → proxy | "Send me the stored statistics progress of player X" — sent right after the advancement request for the same join |
+| `STATISTICS_LOAD_RESPONSE` | proxy → backend | The raw bytes of the stored `players/stats/<uuid>.json` (empty when none is stored) |
+| `STATISTICS_SAVE_REQUEST` | backend → proxy | "Store these statistics bytes for player X" — compare-and-set on the revision, sent after every save |
+| `STATISTICS_SAVE_RESULT` | proxy → backend | Whether the statistics payload was stored, and the new revision |
+| `SYSTEM_RELAY` | backend → proxy | "This vanilla system message was broadcast here" — join/leave lines, death messages and advancement announcements, as JSON components |
+| `SYSTEM_BROADCAST` | proxy → backend | "Show this system message locally" — sent to every backend except the source, which already showed it the vanilla way |
 
 The two worlds are separate folders with the same seed, so terrain matches across a boundary but player-built
 blocks do not. A nether portal whose linked far side falls in another region (possible because vanilla searches
@@ -443,6 +449,8 @@ current state, not a promise:
 | Inventory, armour, off-hand, ender chest | **Synchronised** when `player-data.enabled: true` | Whole-player NBT snapshot via the proxy's lease-based store (ids 6–10) |
 | Health, hunger, experience, effects, attributes, held slot | **Synchronised** under the same switch | Part of the same snapshot |
 | Advancements | **Synchronised** under the same switch | The `advancements/<uuid>.json` blob travels separately (ids 17–20) |
+| Statistics | **Synchronised** under the same switch | The `players/stats/<uuid>.json` blob travels separately (ids 23–26), applied to the live counters so the next save builds on it |
+| Join/leave lines, death messages, advancement announcements | **Relayed** when `chat.enabled: true` | Vanilla's own system messages, carried as JSON components (ids 27–28) |
 | World time | **Synchronised** when `time.enabled: true` | One authority backend; the proxy pushes its clock to the rest (ids 11–12) |
 | Chat | **Relayed** when `chat.enabled: true` | Plain text only, shown unsigned; signatures never forwarded (ids 21–22) |
 | Game mode | Per-server | The destination's mode wins; the key is stripped from every snapshot |

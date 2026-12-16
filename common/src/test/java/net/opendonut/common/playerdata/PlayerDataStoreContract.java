@@ -135,6 +135,35 @@ final class PlayerDataStoreContract {
 		assertTrue(nextAdvancements.accepted(), nextAdvancements::detail);
 		assertEquals(2L, nextAdvancements.newRevision());
 
+		// --- statistics: same rules as advancements, in their own space ---
+		UUID counting = UUID.randomUUID();
+		assertTrue(store.loadStatistics(counting).isEmpty(), "a fresh player must have no statistics");
+
+		byte[] statisticsPayload = "{\"minecraft:custom\":{\"minecraft:deaths\":4}}".getBytes();
+		PlayerDataStore.SaveOutcome statisticsSaved = store.saveStatistics(counting, 0L, statisticsPayload,
+				"west", now);
+		assertTrue(statisticsSaved.accepted(), statisticsSaved::detail);
+		assertEquals(1L, statisticsSaved.newRevision());
+
+		Optional<PlayerDataStore.StoredStatistics> storedStatistics = store.loadStatistics(counting);
+		assertTrue(storedStatistics.isPresent());
+		assertEquals(1L, storedStatistics.get().revision());
+		org.junit.jupiter.api.Assertions.assertArrayEquals(statisticsPayload, storedStatistics.get().payload());
+		assertEquals("west", storedStatistics.get().updatedBy());
+
+		PlayerDataStore.SaveOutcome staleStatistics =
+				store.saveStatistics(counting, 0L, new byte[] {8}, "west", now + 1);
+		assertFalse(staleStatistics.accepted(), "a stale base revision must be refused for statistics too");
+		assertEquals(1L, staleStatistics.newRevision());
+		org.junit.jupiter.api.Assertions.assertArrayEquals(statisticsPayload,
+				store.loadStatistics(counting).orElseThrow().payload(),
+				"the stale payload must not overwrite the stored one");
+
+		PlayerDataStore.SaveOutcome nextStatistics =
+				store.saveStatistics(counting, 1L, new byte[] {6, 6}, "east", now + 2);
+		assertTrue(nextStatistics.accepted(), nextStatistics::detail);
+		assertEquals(2L, nextStatistics.newRevision());
+
 		// --- describe is informative ---
 		assertNotNull(store.describe());
 		assertTrue(store.describe().length() > 10);

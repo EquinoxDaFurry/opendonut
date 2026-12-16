@@ -439,6 +439,7 @@ player-data:
   max-payload-bytes: 49152
   flush-timeout-seconds: 10
   sync-advancements: true
+  sync-statistics: true
 ```
 
 | Key | Type | Default | Meaning |
@@ -454,6 +455,7 @@ player-data:
 | `max-payload-bytes` | 1024–61440 | `49152` | Largest snapshot, after compression, that fits one bridge frame. A larger snapshot refuses the transfer with an explanation rather than being truncated |
 | `flush-timeout-seconds` | 1–60 | `10` | How long the proxy waits for the source server to commit the player's data before refusing the transfer. Must stay below `transfer.max-pending-seconds` |
 | `sync-advancements` | boolean | `true` | Also synchronise advancement progress. Advancements live in `world/players/advancements/<uuid>.json`, not in the player file, so they travel as a separate payload in a separate table (`player_advancements`, own revision counter, same lease and compare-and-set). Only meaningful while `enabled` is `true` |
+| `sync-statistics` | boolean | `true` | Also synchronise statistics progress, under the same lease and compare-and-set rule as advancements, in their own table (`player_statistics`). The stored progress is applied to the arriving player's live counters, so the statistics screen is correct immediately. Only meaningful while `enabled` is `true` |
 
 What is deliberately **not** synchronised: position, rotation, dimension and portal cooldown (the proxy places
 the player), game mode (the destination's own mode wins), vehicles and passengers (entity transport is a separate
@@ -549,6 +551,11 @@ Off by default. When enabled, a chat message sent on one backend is relayed thro
 backend, where it is shown as an unsigned system line `<name> message`. Signatures are never forwarded, so a
 relayed line can always be told apart from the sender's own signed chat, and a relayed line is never relayed
 again. The [`bridge`](#bridge) must be enabled.
+
+While this section is on, the vanilla **system messages** a backend broadcasts are relayed the same way, so a
+player who joins, leaves, dies or earns an advancement on one backend is announced on all of them: the message
+component travels as JSON (system chat is not signed), and each receiving backend shows it through the same
+call vanilla uses. Messages OpenDonut itself displayed are never relayed again.
 
 ```yaml
 chat:

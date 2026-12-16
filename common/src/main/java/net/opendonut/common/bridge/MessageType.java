@@ -207,7 +207,62 @@ public enum MessageType {
 	 * source. The receiving backend shows it to its local players as a system-style relay and must not send
 	 * it back to the proxy.
 	 */
-	CHAT_BROADCAST(22);
+	CHAT_BROADCAST(22),
+
+	/**
+	 * Backend to proxy. "Send me the stored statistics progress for player X."
+	 *
+	 * <p>The statistics twin of {@link #ADVANCEMENTS_LOAD_REQUEST}: sent on the player's own connection right
+	 * after the advancement request for the same join. Statistics live in a per-player JSON file in each
+	 * backend's world folder ({@code players/stats/<uuid>.json}), not in the player data, so they travel as a
+	 * separate blob. An old build refuses this id cleanly with {@code UNKNOWN_MESSAGE_TYPE}, and statistics
+	 * simply stay local, as before.
+	 */
+	STATISTICS_LOAD_REQUEST(23),
+
+	/**
+	 * Proxy to backend. "Here is the stored statistics progress for player X."
+	 *
+	 * <p>The payload is the raw bytes of the source backend's statistics JSON file; the destination writes
+	 * them to its own copy of that file and reloads the player's counter. {@code present} false means the
+	 * store has nothing, and the destination keeps its local file.
+	 */
+	STATISTICS_LOAD_RESPONSE(24),
+
+	/**
+	 * Backend to proxy. "Store this statistics progress for player X (compare-and-set on the revision)."
+	 *
+	 * <p>Sent whenever a backend saves a player — periodically, on disconnect, and on the flush before a
+	 * transfer — right after the matching {@code ADVANCEMENTS_SAVE_REQUEST}.
+	 */
+	STATISTICS_SAVE_REQUEST(25),
+
+	/**
+	 * Proxy to backend. "Statistics progress stored (or refused) for player X."
+	 */
+	STATISTICS_SAVE_RESULT(26),
+
+	/**
+	 * Backend to proxy. "This vanilla system message was broadcast here; show it on the other backends."
+	 *
+	 * <p>Join and leave lines, death messages and advancement announcements all travel this way: they are
+	 * the system chat messages vanilla already broadcasts to a server's players, and in one shared world
+	 * they should be seen on every backend. The content is the message component serialised to JSON — no
+	 * signatures are involved in system chat, so relaying the component preserves the vanilla formatting
+	 * and translations. A backend with no players online cannot send this, because the bridge has no
+	 * connection of its own; there is also nobody to tell. An old build refuses this id cleanly and system
+	 * messages simply stay local, as before.
+	 */
+	SYSTEM_RELAY(27),
+
+	/**
+	 * Proxy to backend. "Display this system message from another backend on your server."
+	 *
+	 * <p>Sent to every backend except the one the message came from, which has already shown it the vanilla
+	 * way. The receiving backend displays it as a system message and must not send it back to the proxy —
+	 * the display guard makes a relayed line impossible to re-relay, exactly like {@link #CHAT_BROADCAST}.
+	 */
+	SYSTEM_BROADCAST(28);
 
 	private final int wireId;
 

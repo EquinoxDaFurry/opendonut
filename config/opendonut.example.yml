@@ -288,6 +288,12 @@ border-particles:
 #   # travel as a separate payload in their own table, under the same lease and
 #   # compare-and-set rule. true by default; does nothing while enabled is false.
 #   sync-advancements: true
+#
+#   # Also synchronise statistics progress, exactly like advancements: the
+#   # per-player statistics JSON travels as its own payload under the same lease
+#   # and compare-and-set rule. true by default; does nothing while enabled is
+#   # false.
+#   sync-statistics: true
 
 # -----------------------------------------------------------------------------
 #  World time synchronisation (optional, OFF by default)
@@ -373,6 +379,11 @@ border-particles:
 # A chat message sent on one backend is relayed through the proxy to every
 # other backend, where it is shown as an unsigned '<name> message' line.
 # Signatures are never forwarded, and a relayed line is never relayed again.
+#
+# When this section is on, the vanilla system messages a backend broadcasts —
+# join and leave lines, death messages and advancement announcements — are
+# relayed the same way, shown on the other backends as the system messages
+# they are.
 #
 # chat:
 #   enabled: false
