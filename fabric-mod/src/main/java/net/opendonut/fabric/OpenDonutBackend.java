@@ -28,11 +28,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import org.slf4j.Logger;
 
@@ -654,6 +658,7 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 
 		expireDepartures();
+		tickPearls(server);
 
 		if (bridge == null || !transfersEnabled) {
 			return;
@@ -1207,6 +1212,113 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 	/** @return the tab-list synchroniser, or empty when the bridge is down */
 	public Optional<TabListSync> tabListSync() {
 		return Optional.ofNullable(tabListSync);
+	}
+
+	/**
+	 * An ender pearl just landed, from the {@code ThrownEnderpearl.onHit} mixin.
+	 *
+	 * <h2>The cross-border teleport, and why the pearl stays on this server</h2>
+	 * The pearl flies through this server's copy of the shared world — the terrain at any global coordinate
+	 * is identical on every backend, so the flight and the landing are exactly what would happen on one
+	 * server. What must not happen is the vanilla landing itself: teleporting the owner locally into land
+	 * this server does not own, where containment would immediately drag them back. So a landing outside the
+	 * region becomes an ordinary transfer to the landing coordinates instead — the proxy re-derives the
+	 * destination from its own table, the same as a walk across the border.
+	 *
+	 * <p>A landing <em>too far</em> past the border — beyond the shell this server keeps around its region —
+	 * refunds the pearl instead of transferring: that far out, the destination's chunks may not exist yet,
+	 * and a pearl that cannot reliably land should come back to the thrower.
+	 *
+	 * @param pearl the pearl that hit something
+	 * @param result the hit
+	 * @return {@code true} when this backend handled the landing (the vanilla teleport is cancelled)
+	 */
+	public boolean onEnderPearlHit(ThrownEnderpearl pearl, HitResult result) {
+		if (!(pearl.getOwner() instanceof ServerPlayer owner)) {
+			return false;
+		}
+		BlockPos landing = BlockPos.containing(result.getLocation());
+		if (self.bounds().contains(landing.getX(), landing.getZ())) {
+			return false;
+		}
+		int distanceOut = OpenDonutBackend.distanceOutside(self.bounds(), landing.getX(), landing.getZ());
+		pearl.discard();
+		if (distanceOut > config.containment().entitySweepShellBlocks()) {
+			// The rubber-band: too far past the border to land reliably. The pearl goes back to the
+			// thrower's inventory rather than vanishing into unloaded land.
+			owner.getInventory().add(new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL));
+			owner.sendSystemMessage(Component.literal(
+					"[OpenDonut] Your pearl flew too far past the border and came back to you."));
+			logger.info("OpenDonut: {}'s pearl landed {} block(s) outside {} and was returned to them",
+					owner.getName().getString(), distanceOut, self.id());
+			return true;
+		}
+		// The dimension to arrive in is the owner's own: a pearl never changes dimension in flight, so the
+		// ordinary dimension report that accompanies a transfer already describes the arrival.
+		bridge.send(owner, BackendBridge.transferDimension(owner));
+		// The TransferRequest carries the LANDING coordinates, which is what makes the proxy route the
+		// transfer to the region that owns them.
+		bridge.send(owner, new BridgeMessage.TransferRequest(
+				owner.getUUID(),
+				owner.getName().getString(),
+				self.id(),
+				landing.getX(),
+				landing.getY(),
+				landing.getZ(),
+				owner.getYRot(),
+				owner.getXRot(),
+				"",
+				"ender pearl landed outside the region"));
+		transfersRequested++;
+		tracker.markPending(new PlayerTransferTracker.PendingTransfer(
+				owner.getUUID(),
+				"",
+				landing.getX(),
+				landing.getY(),
+				landing.getZ(),
+				System.currentTimeMillis()));
+		pendingDepartures.put(owner.getUUID(), new PendingDeparture(
+				owner.getName().getString(),
+				System.currentTimeMillis()
+						+ (config.transfer().maxPendingSeconds() + 5) * 1000L));
+		logger.info("OpenDonut: {}'s pearl landed outside the region at ({}, {}, {}); transferring them "
+				+ "there", owner.getName().getString(), landing.getX(), landing.getY(), landing.getZ());
+		return true;
+	}
+
+	/**
+	 * A still-flying pearl has left the region beyond the shell this server keeps: it is on its way to land
+	 * too far out, so it is refunded now — the rubber-band half of the pearl feature. Run every ten ticks.
+	 *
+	 * @param server the running server
+	 */
+	private void tickPearls(MinecraftServer server) {
+		if (server.getTickCount() % 10 != 0) {
+			return;
+		}
+		int cap = config.containment().entitySweepShellBlocks();
+		for (ServerLevel level : server.getAllLevels()) {
+			List<Entity> found = level.getEntities(
+					(Entity) null,
+					new AABB(
+							self.bounds().minX() - cap, level.getMinY(), self.bounds().minZ() - cap,
+							self.bounds().maxX() + cap, level.getMaxY(), self.bounds().maxZ() + cap),
+					entity -> entity instanceof ThrownEnderpearl pearl
+							&& pearl.isAlive()
+							&& OpenDonutBackend.distanceOutside(self.bounds(),
+									pearl.blockPosition().getX(), pearl.blockPosition().getZ()) > cap);
+			for (Entity pearlEntity : found) {
+				ThrownEnderpearl pearl = (ThrownEnderpearl) pearlEntity;
+				if (pearl.getOwner() instanceof ServerPlayer owner) {
+					owner.getInventory().add(new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL));
+					owner.sendSystemMessage(Component.literal(
+							"[OpenDonut] Your pearl flew too far past the border and came back to you."));
+				}
+				pearl.discard();
+				logger.info("OpenDonut: a pearl flew more than {} block(s) past the border of '{}' and was "
+						+ "returned to its owner", cap, self.id());
+			}
+		}
 	}
 
 	/**

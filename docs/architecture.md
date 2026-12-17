@@ -311,6 +311,7 @@ Design notes:
 | `POSITION_QUERY` | backend → proxy | "Where is this player, exactly?" — the first half of a cross-server /tp |
 | `POSITION_RESPONSE` | proxy → backend | "The player you asked about stands here" — coordinates, rotation and dimension, answered by the target's own backend; the transfer itself is then an ordinary one |
 | `TELEPORT_SUMMON` | backend → proxy → backend | "Bring this player to these coordinates, on my side" — the second half of cross-server /tp; the target's own backend asks for the ordinary transfer |
+| ender pearls | no wire traffic | A pearl flies in this server's copy of the shared world; a mixin intercepts the landing, and a landing past the border becomes an ordinary transfer to the landing coordinates. Pearls that fly more than the sweep shell past the border are refunded to the thrower |
 
 The two worlds are separate folders with the same seed, so terrain matches across a boundary but player-built
 blocks do not. A nether portal whose linked far side falls in another region (possible because vanilla searches

@@ -224,6 +224,8 @@ anti-oscillation margin, and the failure policy.
 | 57 | As A, run `/tp B` when B is offline | Vanilla's own "no targets" error — nothing is routed |
 | 58 | As A on `west`, run `/tp B @s` where B is on `east` | B transfers to `west`, arriving at A's exact position and dimension — the summon is the mirror of checklist 56 |
 | 59 | Potion-effect residue: get Slowness on `east`, cross to `west`, drink milk, cross back | No Slowness effect and normal walk speed on `east` — the snapshot apply clears effects and attribute modifiers before rebuilding from the stored data |
+| 60 | Ender pearl across the border: stand ~10 blocks from `x = 0` on `west`, throw a pearl so it lands past the border on `east` | You transfer to `east` and arrive at the pearl's landing spot; no join/leave chatter |
+| 61 | Ender pearl thrown high and far, landing more than 64 blocks past the border | The pearl is refunded to your inventory with a chat note ("flew too far past the border") — the rubber-band |
 
 ### What a boundary crossing should look like
 

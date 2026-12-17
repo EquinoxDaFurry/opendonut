@@ -217,7 +217,8 @@ final class RegionContainment {
 	 * Sweeps the shell just outside the region in every level for non-player entities: everything found is
 	 * rubber-banded back inside rather than destroyed. A mob punched across the border is a mob the players
 	 * care about; deleting it would make the border eat tamed animals, Boss fights and the occasional
-	 * unlucky witch.
+	 * unlucky witch. Thrown ender pearls are exempt — they are mid-flight on their way to a landing this
+	 * server handles by transferring the thrower, and rubber-banding one would yank the throw backwards.
 	 *
 	 * @param server the running server
 	 */
@@ -229,6 +230,7 @@ final class RegionContainment {
 					bounds.maxX() + shell, level.getMaxY(), bounds.maxZ() + shell);
 			List<Entity> found = level.getEntities((Entity) null, box, entity ->
 					!(entity instanceof Player)
+							&& !(entity instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl)
 							&& !entity.isRemoved()
 							&& isOutside(bounds,
 									entity.blockPosition().getX(), entity.blockPosition().getZ()));

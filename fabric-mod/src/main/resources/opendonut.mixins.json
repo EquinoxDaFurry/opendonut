@@ -3,7 +3,8 @@
   "package": "net.opendonut.fabric.mixin",
   "compatibilityLevel": "JAVA_21",
   "server": [
-    "CommandsMixin"
+    "CommandsMixin",
+    "ThrownEnderpearlMixin"
   ],
   "injectors": {
     "defaultRequire": 1
