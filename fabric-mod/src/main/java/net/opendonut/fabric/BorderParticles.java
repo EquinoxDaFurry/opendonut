@@ -152,9 +152,12 @@ final class BorderParticles {
 				settings.maxPerSide());
 
 		for (BorderParticle particlePosition : wall) {
-			// One particle, no spread, no velocity: the particle stands in the centre of its block rather than
-			// filling a volume, which is what makes the wall look like a grid.
-			level.sendParticles(particle, particlePosition.x(), particlePosition.y(), particlePosition.z(),
+			// One particle, no spread, no velocity, addressed to THIS player alone: the wall is computed
+			// from their position, so broadcasting it would let two border players see each other's walls
+			// (and a wall aimed at someone standing on the other side of the boundary). The unicast
+			// overload makes the wall effectively client-side — yours, and only yours.
+			level.sendParticles(player, particle, true, false,
+					particlePosition.x(), particlePosition.y(), particlePosition.z(),
 					1, 0.0d, 0.0d, 0.0d, 0.0d);
 		}
 	}

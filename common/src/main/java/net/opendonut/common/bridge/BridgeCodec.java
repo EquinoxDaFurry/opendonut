@@ -530,6 +530,7 @@ public final class BridgeCodec {
 					out.writeUTF(query.targetName());
 				}
 				case BridgeMessage.PositionResponse response -> {
+					writeUuid(out, response.querierId());
 					writeUuid(out, response.targetPlayerId());
 					out.writeUTF(response.targetName());
 					out.writeInt(response.x());
@@ -642,7 +643,7 @@ public final class BridgeCodec {
 			}
 			case POSITION_QUERY -> new BridgeMessage.PositionQuery(readUuid(in), in.readUTF());
 			case POSITION_RESPONSE -> new BridgeMessage.PositionResponse(
-					readUuid(in), in.readUTF(), in.readInt(), in.readInt(), in.readInt(),
+					readUuid(in), readUuid(in), in.readUTF(), in.readInt(), in.readInt(), in.readInt(),
 					in.readFloat(), in.readFloat(), in.readUTF());
 		};
 	}

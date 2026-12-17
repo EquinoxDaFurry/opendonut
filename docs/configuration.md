@@ -357,7 +357,8 @@ The validator warns when two servers share a port, because that makes auto-detec
 ## `border-particles`
 
 Backends only. A wall of particles on the boundary a player is walking towards, so the edge of their region is
-something they see coming rather than something they discover by being teleported.
+something they see coming rather than something they discover by being teleported. The wall is computed from
+each player's own position and sent to them alone — you never see somebody else's wall, only your own.
 
 ```yaml
 border-particles:

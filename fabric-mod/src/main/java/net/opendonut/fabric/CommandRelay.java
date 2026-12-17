@@ -221,7 +221,8 @@ final class CommandRelay {
 	}
 
 	/**
-	 * The proxy forwarded a "where are they?" question: answer with our player's exact position.
+	 * The proxy forwarded a "where are they?" question: answer with our player's exact position. The answer
+	 * carries the original querier's id, because the querying backend is the one that can act on it.
 	 *
 	 * @param query the query
 	 */
@@ -238,6 +239,7 @@ final class CommandRelay {
 			return;
 		}
 		BridgeMessage.PositionResponse response = new BridgeMessage.PositionResponse(
+				query.querierId(),
 				target.getUUID(),
 				target.getName().getString(),
 				target.blockPosition().getX(),
@@ -257,7 +259,7 @@ final class CommandRelay {
 	 * @param response the answer
 	 */
 	void onPositionResponse(BridgeMessage.PositionResponse response) {
-		ServerPlayer querier = server.getPlayerList().getPlayer(response.targetPlayerId());
+		ServerPlayer querier = server.getPlayerList().getPlayer(response.querierId());
 		if (querier == null) {
 			return;
 		}

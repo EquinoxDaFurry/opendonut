@@ -868,10 +868,13 @@ public final class OpenDonutVelocityPlugin {
 		}
 		BridgeMessage.PlayerList list = new BridgeMessage.PlayerList(entries);
 		int sent = 0;
+		Set<String> pushed = new HashSet<>();
 		for (Player online : server.getAllPlayers()) {
-			online.getCurrentServer().ifPresent(connection -> {
-				sendTo(connection, list);
-			});
+			Optional<ServerConnection> current = online.getCurrentServer();
+			if (current.isEmpty() || !pushed.add(current.get().getServerInfo().getName())) {
+				continue;
+			}
+			sendTo(current.get(), list);
 			sent++;
 		}
 		logger.debug("OpenDonut: pushed the player list ({} player(s)) to {} backend connection(s)",
@@ -929,7 +932,7 @@ public final class OpenDonutVelocityPlugin {
 	}
 
 	/**
-	 * Routes the output of a relayed command back to the player who issued it.
+	 * Routes the output of a relayed command back to the backend of the player who issued it.
 	 *
 	 * @param connection the backend connection the result arrived through
 	 * @param result the result
@@ -938,12 +941,12 @@ public final class OpenDonutVelocityPlugin {
 		if (!active) {
 			return;
 		}
-		for (Player online : server.getAllPlayers()) {
-			online.getCurrentServer()
-					.filter(current -> current.getServerInfo().getName()
-							.equals(connection.getServerInfo().getName()))
-					.ifPresent(current -> sendTo(current, result));
+		Player issuer = server.getPlayer(result.recipientId()).orElse(null);
+		if (issuer == null) {
+			logger.debug("OpenDonut: a command result for {} has nobody to receive it", result.recipientId());
+			return;
 		}
+		issuer.getCurrentServer().ifPresent(current -> sendTo(current, result));
 	}
 
 	/**
@@ -969,7 +972,8 @@ public final class OpenDonutVelocityPlugin {
 	}
 
 	/**
-	 * Routes an answered position query back to the backend of the player who asked.
+	 * Routes an answered position query back to the backend of the player who asked — the answer names them,
+	 * so this is a targeted delivery, not a broadcast.
 	 *
 	 * @param response the answer
 	 */
@@ -977,9 +981,13 @@ public final class OpenDonutVelocityPlugin {
 		if (!active) {
 			return;
 		}
-		for (Player online : server.getAllPlayers()) {
-			online.getCurrentServer().ifPresent(current -> sendTo(current, response));
+		Player querier = server.getPlayer(response.querierId()).orElse(null);
+		if (querier == null) {
+			logger.debug("OpenDonut: a position answer for {} has nobody waiting for it",
+					response.targetName());
+			return;
 		}
+		querier.getCurrentServer().ifPresent(current -> sendTo(current, response));
 	}
 
 	/**

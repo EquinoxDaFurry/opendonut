@@ -1400,6 +1400,7 @@ public sealed interface BridgeMessage
 	/**
 	 * Proxy to backend: the queried player's exact position, answered by their own backend.
 	 *
+	 * @param querierId the player who asked, so the answer reaches the backend that can act on it
 	 * @param targetPlayerId the player the query was about
 	 * @param targetName their username
 	 * @param x the target's global block X
@@ -1410,6 +1411,7 @@ public sealed interface BridgeMessage
 	 * @param dimension the dimension they stand in, as a registry id
 	 */
 	record PositionResponse(
+			UUID querierId,
 			UUID targetPlayerId,
 			String targetName,
 			int x,
@@ -1425,6 +1427,7 @@ public sealed interface BridgeMessage
 		 * @throws IllegalArgumentException if a component is missing
 		 */
 		public PositionResponse {
+			Objects.requireNonNull(querierId, "querierId");
 			Objects.requireNonNull(targetPlayerId, "targetPlayerId");
 			Objects.requireNonNull(targetName, "targetName");
 			Objects.requireNonNull(dimension, "dimension");

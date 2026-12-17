@@ -362,7 +362,8 @@ class BridgeCodecTest {
 					BridgeCodec.encode(query, SECRET, NOW, BridgeCodec.randomNonce()), SECRET, new NonceCache()));
 
 			BridgeMessage.PositionResponse response = new BridgeMessage.PositionResponse(
-					UUID.randomUUID(), "Alex", 12, -5, 340, 90.0f, -12.5f, "minecraft:the_nether");
+					UUID.randomUUID(), UUID.randomUUID(), "Alex", 12, -5, 340, 90.0f, -12.5f,
+					"minecraft:the_nether");
 			assertEquals(response, decodeOrFail(
 					BridgeCodec.encode(response, SECRET, NOW, BridgeCodec.randomNonce()), SECRET,
 					new NonceCache()));
