@@ -335,3 +335,23 @@ machines, and that is what they are for.
 
 If you are reporting a routing problem, the three answers to `/opendonut route <x> <z>` (two backends and the
 proxy) are worth more than any description.
+
+---
+
+## The world is an endless void after a login or transfer
+
+**Symptom:** you connect (or cross a border) and see nothing but sky/void; the server log shows you at a
+sensible position and possibly a stream of `moved too quickly` warnings; the client log (in the launcher's
+instance folder) floods with `Ignoring chunk since it's not in the view range` and ends with `Timed out while
+waiting for the client to load chunks`.
+
+**Diagnosis:** the server has terrain and is sending it — the client is throwing the chunks away because its
+own chunk-map state (center + radius) does not match what is arriving. OpenDonut's containment once sent a
+redundant "chunk cache radius" packet on every login; a packet that merely repeats the server default still
+makes the client re-evaluate its whole chunk map mid-load, which lod-rendering clients (Voxy, Distant
+Horizons) punish by rendering nothing. That packet is now only sent when containment actually shrinks the
+radius near a border.
+
+**Recovery on the client side:** fully restart the client (not just reconnecting) — the lod mods cache
+per-world render state that survives a reconnect. If the void comes back on a fresh client, check the server
+log for `containment clamped` or radius packets near your position, and report it with the client log.

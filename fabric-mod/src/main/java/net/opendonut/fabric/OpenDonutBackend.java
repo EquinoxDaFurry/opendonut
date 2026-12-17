@@ -554,9 +554,6 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		if (tabListSync != null) {
 			tabListSync.onPlayerJoin(player);
 		}
-		if (containment != null) {
-			containment.onPlayerJoin(player);
-		}
 	}
 
 	/**
@@ -577,9 +574,6 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 		tracker.forget(player.getUUID());
 		borderParticles.ifPresent(particles -> particles.forget(player.getUUID()));
-		if (containment != null) {
-			containment.onPlayerDisconnect(player);
-		}
 	}
 
 	/**

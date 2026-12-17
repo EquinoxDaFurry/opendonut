@@ -1,8 +1,6 @@
 package net.opendonut.fabric;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -69,9 +67,6 @@ final class RegionContainment {
 	private final ContainmentSettings settings;
 	private final RegionBounds bounds;
 	private final Logger logger;
-
-	/** The chunk-cache radius last sent to each player, so the packet is only sent when it changes. */
-	private final Map<UUID, Integer> sentChunkRadius = new HashMap<>();
 
 	private long lastDenyLogMillis;
 	private long playersClamped;
@@ -217,16 +212,17 @@ final class RegionContainment {
 		}
 
 		// Chunk radius: near the border the client keeps only a small radius, so it does not load and keep
-		// the world outside the region. Far from the border (or inside) the server default applies.
+		// the world outside the region. The packet is sent ONLY when the value actually differs from what
+		// the client already has: a no-op packet that repeats the server default still makes the client
+		// re-evaluate its whole chunk map — which, on top of a lod-rendering mod, showed as an endless
+		// "Ignoring chunk" storm and a world that never rendered after a login.
 		int desiredRadius = borderDistance(bounds, blockX, blockZ) <= settings.borderProximityBlocks()
 				? settings.nearBorderChunkRadius()
 				: defaultRadius;
-		UUID playerId = player.getUUID();
-		Integer lastSent = sentChunkRadius.get(playerId);
-		if (lastSent == null || lastSent != desiredRadius) {
-			player.connection.send(new ClientboundSetChunkCacheRadiusPacket(desiredRadius));
-			sentChunkRadius.put(playerId, desiredRadius);
+		if (desiredRadius == player.requestedViewDistance()) {
+			return;
 		}
+		player.connection.send(new ClientboundSetChunkCacheRadiusPacket(desiredRadius));
 	}
 
 	/**
@@ -378,24 +374,6 @@ final class RegionContainment {
 		if (isOutside(bounds, entity.blockPosition().getX(), entity.blockPosition().getZ())) {
 			contain(entity);
 		}
-	}
-
-	/**
-	 * A player joined: forget any stale chunk-radius state so the first tick sends the right one.
-	 *
-	 * @param player the player
-	 */
-	void onPlayerJoin(ServerPlayer player) {
-		sentChunkRadius.remove(player.getUUID());
-	}
-
-	/**
-	 * A player disconnected: drop their chunk-radius state.
-	 *
-	 * @param player the player
-	 */
-	void onPlayerDisconnect(ServerPlayer player) {
-		sentChunkRadius.remove(player.getUUID());
 	}
 
 	/**
