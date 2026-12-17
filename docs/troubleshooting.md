@@ -346,11 +346,19 @@ instance folder) floods with `Ignoring chunk since it's not in the view range` a
 waiting for the client to load chunks`.
 
 **Diagnosis:** the server has terrain and is sending it — the client is throwing the chunks away because its
-own chunk-map state (center + radius) does not match what is arriving. OpenDonut's containment once sent a
-redundant "chunk cache radius" packet on every login; a packet that merely repeats the server default still
-makes the client re-evaluate its whole chunk map mid-load, which lod-rendering clients (Voxy, Distant
-Horizons) punish by rendering nothing. That packet is now only sent when containment actually shrinks the
-radius near a border.
+own chunk-map state (center + radius) does not match what is arriving. Two distinct triggers were found and
+both are fixed:
+
+1. Containment sent a redundant "chunk cache radius" packet on every login. A packet that merely repeats the
+   server default still makes the client re-evaluate its whole chunk map mid-load, which lod-rendering
+   clients (Voxy, Distant Horizons) punish by rendering nothing.
+2. A later fix compared against the *client's own* requested view distance instead of the server's; when the
+   two differ (they usually do — it is a video setting), the packet went out **every tick**, resetting the
+   client's chunk map constantly. The world becomes a frozen square of chunks around the join position with
+   void beyond it.
+
+The radius packet now goes out only when containment's wish *changes* — shrinking near a border, growing back
+when you leave — and never at login.
 
 **Recovery on the client side:** fully restart the client (not just reconnecting) — the lod mods cache
 per-world render state that survives a reconnect. If the void comes back on a fresh client, check the server

@@ -1,6 +1,8 @@
 package net.opendonut.fabric;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,6 +69,13 @@ final class RegionContainment {
 	private final ContainmentSettings settings;
 	private final RegionBounds bounds;
 	private final Logger logger;
+
+	/**
+	 * The chunk-cache radius last sent to each player, so the packet is only sent when containment's wish
+	 * changes. {@code null} means "never shrunk" — the client runs at the server default, which vanilla
+	 * already told it during login.
+	 */
+	private final Map<UUID, Integer> sentChunkRadius = new HashMap<>();
 
 	private long lastDenyLogMillis;
 	private long playersClamped;
@@ -212,17 +221,26 @@ final class RegionContainment {
 		}
 
 		// Chunk radius: near the border the client keeps only a small radius, so it does not load and keep
-		// the world outside the region. The packet is sent ONLY when the value actually differs from what
-		// the client already has: a no-op packet that repeats the server default still makes the client
-		// re-evaluate its whole chunk map — which, on top of a lod-rendering mod, showed as an endless
-		// "Ignoring chunk" storm and a world that never rendered after a login.
+		// the world outside the region. The packet is sent only when containment's wish changes from what
+		// the client was last told: a repeated packet — or one that merely restates the server default —
+		// makes the client re-evaluate its whole chunk map, and a client whose own video settings differ
+		// from the server's view distance would otherwise be reset EVERY TICK, leaving a frozen square of
+		// chunks around the join position and void everywhere else. Vanilla starts every client at the
+		// server default, so "never shrunk" means "already at the default" and needs no packet.
 		int desiredRadius = borderDistance(bounds, blockX, blockZ) <= settings.borderProximityBlocks()
 				? settings.nearBorderChunkRadius()
 				: defaultRadius;
-		if (desiredRadius == player.requestedViewDistance()) {
+		UUID playerId = player.getUUID();
+		Integer lastSent = sentChunkRadius.get(playerId);
+		if (lastSent == null) {
+			if (desiredRadius >= defaultRadius) {
+				return;
+			}
+		} else if (lastSent == desiredRadius) {
 			return;
 		}
 		player.connection.send(new ClientboundSetChunkCacheRadiusPacket(desiredRadius));
+		sentChunkRadius.put(playerId, desiredRadius);
 	}
 
 	/**
@@ -248,6 +266,25 @@ final class RegionContainment {
 				contain(entity);
 			}
 		}
+	}
+
+	/**
+	 * A player joined: forget any stale chunk-radius state so the first tick starts from "at the server
+	 * default", which is what vanilla's login already established.
+	 *
+	 * @param player the player
+	 */
+	void onPlayerJoin(ServerPlayer player) {
+		sentChunkRadius.remove(player.getUUID());
+	}
+
+	/**
+	 * A player disconnected: drop their chunk-radius state.
+	 *
+	 * @param player the player
+	 */
+	void onPlayerDisconnect(ServerPlayer player) {
+		sentChunkRadius.remove(player.getUUID());
 	}
 
 	/**
