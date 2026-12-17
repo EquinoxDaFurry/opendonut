@@ -128,6 +128,32 @@ final class CommandRelay {
 			return false;
 		}
 
+		// The cross-server summon: /tp <remote-player> @s (or a local player's name) brings the remote
+		// player HERE. Only their backend can move them, so this side supplies the coordinates and the
+		// remote side asks for the transfer.
+		if (SENDER_RELATIVE.contains(base) && tokens.length == 3 && tabList.isRemoteName(tokens[1])) {
+			ServerPlayer summonTo = tokens[2].equalsIgnoreCase("@s") ? sender
+					: server.getPlayerList().getPlayerByName(tokens[2]);
+			if (summonTo != null) {
+				BridgeMessage.TeleportSummon summon = new BridgeMessage.TeleportSummon(
+						sender.getUUID(),
+						sender.getName().getString(),
+						tokens[1],
+						summonTo.blockPosition().getX(),
+						summonTo.blockPosition().getY(),
+						summonTo.blockPosition().getZ(),
+						summonTo.getYRot(),
+						summonTo.getXRot(),
+						summonTo.level().dimension().identifier().toString());
+				bridge.send(sender, summon);
+				teleportsRequested++;
+				logger.info("OpenDonut: {} summoned {} from another backend to {} at global ({}, {}, {})",
+						sender.getName().getString(), tokens[1], summonTo.getName().getString(),
+						summon.x(), summon.y(), summon.z());
+				return true;
+			}
+		}
+
 		if (SENDER_RELATIVE.contains(base)) {
 			// A sender-relative command naming a remote player would change meaning if routed; refuse with
 			// the hint rather than do something else.
@@ -295,6 +321,45 @@ final class CommandRelay {
 			return;
 		}
 		bridge.send(players.get(0), new BridgeMessage.CommandResult(recipientId, lines));
+	}
+
+	/**
+	 * The proxy forwarded a summon: the named player is here, and somebody on another backend wants them at
+	 * the enclosed coordinates. Ask for a completely ordinary transfer to those coordinates — the proxy
+	 * re-derives the destination server from its own table.
+	 *
+	 * @param summon the summon
+	 */
+	void onTeleportSummon(BridgeMessage.TeleportSummon summon) {
+		ServerPlayer target = null;
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (player.getName().getString().equalsIgnoreCase(summon.targetName())) {
+				target = player;
+				break;
+			}
+		}
+		if (target == null) {
+			logger.debug("OpenDonut: a summon for {} found nobody here", summon.targetName());
+			return;
+		}
+		// The arrival dimension is the summoning position's, not the traveller's: report it so the proxy
+		// attaches it to the transfer.
+		bridge.send(target, BackendBridge.dimensionFor(target.getUUID(), summon.dimension()));
+		bridge.send(target, new BridgeMessage.TransferRequest(
+				target.getUUID(),
+				target.getName().getString(),
+				backend.self().id(),
+				summon.x(),
+				summon.y(),
+				summon.z(),
+				summon.yaw(),
+				summon.pitch(),
+				"",
+				"summoned by " + summon.issuerName()));
+		teleportsRequested++;
+		logger.info("OpenDonut: transferring {} to {} at global ({}, {}, {}) in {}",
+				target.getName().getString(), summon.issuerName(),
+				summon.x(), summon.y(), summon.z(), summon.dimension());
 	}
 
 	/**

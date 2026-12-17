@@ -222,6 +222,8 @@ anti-oscillation margin, and the failure policy.
 |---|---|---|
 | 56 | As A on `west`, run `/tp B` where B stands on `east` in the nether | A transfers to `east`, arrives at B's exact coordinates **in the nether**, and no join/leave chatter announces it |
 | 57 | As A, run `/tp B` when B is offline | Vanilla's own "no targets" error — nothing is routed |
+| 58 | As A on `west`, run `/tp B @s` where B is on `east` | B transfers to `west`, arriving at A's exact position and dimension — the summon is the mirror of checklist 56 |
+| 59 | Potion-effect residue: get Slowness on `east`, cross to `west`, drink milk, cross back | No Slowness effect and normal walk speed on `east` — the snapshot apply clears effects and attribute modifiers before rebuilding from the stored data |
 
 ### What a boundary crossing should look like
 

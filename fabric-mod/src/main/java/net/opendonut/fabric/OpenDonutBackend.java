@@ -1283,6 +1283,13 @@ public final class OpenDonutBackend implements BackendBridge.Listener {
 		}
 	}
 
+	@Override
+	public void onTeleportSummon(BridgeMessage.TeleportSummon summon) {
+		if (commandRelay != null) {
+			commandRelay.onTeleportSummon(summon);
+		}
+	}
+
 	// ------------------------------------------------------------------
 	// Event handlers registered in OpenDonutMod, forwarded to the guards
 	// ------------------------------------------------------------------

@@ -670,6 +670,7 @@ public final class OpenDonutVelocityPlugin {
 			case BridgeMessage.CommandResult result -> handleCommandResult(connection, result);
 			case BridgeMessage.PositionQuery query -> handlePositionQuery(query);
 			case BridgeMessage.PositionResponse response -> handlePositionResponse(response);
+			case BridgeMessage.TeleportSummon summon -> handleTeleportSummon(summon);
 		}
 	}
 
@@ -988,6 +989,33 @@ public final class OpenDonutVelocityPlugin {
 			return;
 		}
 		querier.getCurrentServer().ifPresent(current -> sendTo(current, response));
+	}
+
+	/**
+	 * Forwards a summon — "bring this player to my coordinates" — to the backend the named player is on.
+	 *
+	 * <p>Only that backend can move them; it receives the coordinates and asks for the transfer through the
+	 * ordinary flow, whose validation all still applies.
+	 *
+	 * @param summon the summon
+	 */
+	private void handleTeleportSummon(BridgeMessage.TeleportSummon summon) {
+		if (!active) {
+			return;
+		}
+		for (Player online : server.getAllPlayers()) {
+			if (!online.getUsername().equalsIgnoreCase(summon.targetName())) {
+				continue;
+			}
+			Optional<ServerConnection> current = online.getCurrentServer();
+			if (current.isPresent()) {
+				sendTo(current.get(), summon);
+				logger.info("OpenDonut: relayed {}'s summon of '{}' to their backend",
+						summon.issuerName(), summon.targetName());
+			}
+			return;
+		}
+		logger.debug("OpenDonut: a summon of '{}' found nobody to relay it to", summon.targetName());
 	}
 
 	/**

@@ -540,6 +540,17 @@ public final class BridgeCodec {
 					out.writeFloat(response.pitch());
 					out.writeUTF(response.dimension());
 				}
+				case BridgeMessage.TeleportSummon summon -> {
+					writeUuid(out, summon.issuerId());
+					out.writeUTF(summon.issuerName());
+					out.writeUTF(summon.targetName());
+					out.writeInt(summon.x());
+					out.writeInt(summon.y());
+					out.writeInt(summon.z());
+					out.writeFloat(summon.yaw());
+					out.writeFloat(summon.pitch());
+					out.writeUTF(summon.dimension());
+				}
 			}
 			out.flush();
 			return buffer.toByteArray();
@@ -644,6 +655,9 @@ public final class BridgeCodec {
 			case POSITION_QUERY -> new BridgeMessage.PositionQuery(readUuid(in), in.readUTF());
 			case POSITION_RESPONSE -> new BridgeMessage.PositionResponse(
 					readUuid(in), readUuid(in), in.readUTF(), in.readInt(), in.readInt(), in.readInt(),
+					in.readFloat(), in.readFloat(), in.readUTF());
+			case TELEPORT_SUMMON -> new BridgeMessage.TeleportSummon(
+					readUuid(in), in.readUTF(), in.readUTF(), in.readInt(), in.readInt(), in.readInt(),
 					in.readFloat(), in.readFloat(), in.readUTF());
 		};
 	}

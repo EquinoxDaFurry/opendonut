@@ -313,7 +313,18 @@ public enum MessageType {
 	 * querying backend uses them to ask for a normal transfer to that spot — the proxy still re-derives the
 	 * destination from its own table, so the answer cannot redirect a player anywhere unowned.
 	 */
-	POSITION_RESPONSE(33);
+	POSITION_RESPONSE(33),
+
+	/**
+	 * Backend to proxy, proxy to backend. "Bring this player to these coordinates, on my side."
+	 *
+	 * <p>The second half of cross-server {@code /tp}: {@code /tp friend @s} must move the <em>friend</em>,
+	 * who is on another backend, to the issuer's position. Only the friend's own backend can ask for that
+	 * transfer, so the issuer's backend sends its own coordinates here, the proxy forwards the frame to the
+	 * friend's backend, and that backend requests a completely ordinary transfer to them — the proxy still
+	 * re-derives the destination from its own table.
+	 */
+	TELEPORT_SUMMON(34);
 
 	private final int wireId;
 

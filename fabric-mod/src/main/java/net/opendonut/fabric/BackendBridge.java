@@ -195,6 +195,13 @@ final class BackendBridge {
 		 * @param response the answer
 		 */
 		void onPositionResponse(BridgeMessage.PositionResponse response);
+
+		/**
+		 * The proxy forwarded a summon: bring the named player to the enclosed coordinates.
+		 *
+		 * @param summon the summon
+		 */
+		void onTeleportSummon(BridgeMessage.TeleportSummon summon);
 	}
 
 	private final byte[] secret;
@@ -347,6 +354,7 @@ final class BackendBridge {
 			case BridgeMessage.CommandResult result -> listener.onCommandResult(result);
 			case BridgeMessage.PositionQuery query -> listener.onPositionQuery(query);
 			case BridgeMessage.PositionResponse response -> listener.onPositionResponse(response);
+			case BridgeMessage.TeleportSummon summon -> listener.onTeleportSummon(summon);
 			case BridgeMessage.StatisticsLoadRequest ignored -> logger.warn(
 					"OpenDonut: the proxy sent a STATISTICS_LOAD_REQUEST to a backend; only backends ask "
 							+ "for statistics. Ignoring it.");

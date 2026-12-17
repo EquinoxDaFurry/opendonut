@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -198,6 +199,17 @@ final class PlayerDataSync {
 			return;
 		}
 		try {
+			// A snapshot is a replacement, not a patch. The login already loaded this backend's own local
+			// player file, and "absent key keeps the current value" then leaks that stale state through the
+			// snapshot: the classic case is an attribute modifier from a potion effect — the effect's key is
+			// absent after a milk bucket, so the effect clears, but the movement-speed modifier the local
+			// login loaded stays and the player stays slow with no visible cause. Clear the volatile state
+			// first, then let the snapshot rebuild whatever it actually contains.
+			player.removeAllEffects();
+			for (net.minecraft.world.entity.ai.attributes.AttributeInstance instance :
+					List.copyOf(player.getAttributes().getSyncableAttributes())) {
+				instance.removeModifiers();
+			}
 			PlayerDataCapture.apply(player, snapshot.nbt(), server.registryAccess());
 			loadsApplied++;
 			logger.info("OpenDonut: applied the stored data of {} ({}, {} bytes of NBT, mod fingerprint {})",

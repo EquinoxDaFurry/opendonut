@@ -48,7 +48,8 @@ public sealed interface BridgeMessage
 		BridgeMessage.SystemRelay, BridgeMessage.SystemBroadcast,
 		BridgeMessage.PlayerList,
 		BridgeMessage.CommandExecution, BridgeMessage.CommandResult,
-		BridgeMessage.PositionQuery, BridgeMessage.PositionResponse {
+		BridgeMessage.PositionQuery, BridgeMessage.PositionResponse,
+		BridgeMessage.TeleportSummon {
 
 	/**
 	 * The wire type of this message.
@@ -1436,6 +1437,55 @@ public sealed interface BridgeMessage
 		@Override
 		public MessageType type() {
 			return MessageType.POSITION_RESPONSE;
+		}
+	}
+
+	/**
+	 * Backend to proxy, proxy to backend: bring the named player to these coordinates, which are on the
+	 * issuing backend.
+	 *
+	 * <p>The second half of a cross-server {@code /tp}: {@code /tp friend @s} moves the friend to the
+	 * issuer, and only the friend's own backend can request that transfer. The proxy forwards the frame to
+	 * the friend's backend, which asks for an ordinary transfer to the enclosed coordinates — the proxy
+	 * still re-derives the destination server from its own table, so a crafted frame cannot summon anyone
+	 * into unowned space.
+	 *
+	 * @param issuerId the player who issued the command
+	 * @param issuerName their username, for the remote backend's log
+	 * @param targetName the player to bring
+	 * @param x the summoning position's global block X
+	 * @param y its Y
+	 * @param z its global block Z
+	 * @param yaw the yaw to arrive with
+	 * @param pitch the pitch to arrive with
+	 * @param dimension the dimension the summoning position is in, as a registry id
+	 */
+	record TeleportSummon(
+			UUID issuerId,
+			String issuerName,
+			String targetName,
+			int x,
+			int y,
+			int z,
+			float yaw,
+			float pitch,
+			String dimension) implements BridgeMessage {
+
+		/**
+		 * Validates the record.
+		 *
+		 * @throws IllegalArgumentException if a component is missing
+		 */
+		public TeleportSummon {
+			Objects.requireNonNull(issuerId, "issuerId");
+			Objects.requireNonNull(issuerName, "issuerName");
+			Objects.requireNonNull(targetName, "targetName");
+			Objects.requireNonNull(dimension, "dimension");
+		}
+
+		@Override
+		public MessageType type() {
+			return MessageType.TELEPORT_SUMMON;
 		}
 	}
 }
