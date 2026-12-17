@@ -513,21 +513,23 @@ Backends only. **On by default**, because it is a safety invariant of the region
 extra: a backend must never let the outside of its own rectangle become real, or it would generate and write
 chunks another server also claims. With containment on, a backend:
 
-* refuses to spawn or load any non-player entity outside its region (no mobs past the border), rubber-bands
-  dropped items back inside, and discards anything else that ends up outside;
+* refuses to spawn or load any non-player entity outside its region (no mobs past the border), and
+  rubber-bands anything that ends up outside back inside rather than destroying it;
 * cancels block breaks, block uses and block attacks outside the region, and also cancels placing a block
   item whose target block would land outside (clicking an inside block that faces the border);
 * teleports a player back every tick if they get more than `max-overshoot-blocks` past the border — even under
-  lag, a lost connection cannot strand them deep in another server's territory;
-* shrinks the chunk-cache radius of players near the border, so their client does not keep the world outside
-  the region loaded.
+  lag, a lost connection cannot strand them deep in another server's territory.
+
+The client simply sees the neighbouring seed-identical terrain across the border, the way it would see any
+distant land on a single server. An earlier version also shrank the chunk-cache radius of border players so
+their client would not load that land; it reached into client-managed chunk-map state and broke rendering on
+clients whose view settings differ from the server's, so it was removed — the protection that matters
+(interaction denial, spawn prevention, the clamp) is server-side and unaffected.
 
 ```yaml
 containment:
   enabled: true
   max-overshoot-blocks: 2
-  border-proximity-blocks: 48
-  near-border-chunk-radius: 3
   entity-sweep-interval-ticks: 20
   entity-sweep-shell-blocks: 64
 ```
@@ -536,8 +538,6 @@ containment:
 |---|---|---|---|
 | `enabled` | boolean | `true` | Master switch. `false` disables every check above (a validation report says so loudly) — only sensible while debugging |
 | `max-overshoot-blocks` | 0–64 | `2` | How far past its own border a player may ever be, in blocks. The validator raises `CONTAINMENT_OVERSHOOT_BELOW_MARGIN` if this is below `transfer.boundary-margin-blocks`, because the clamp would then pin a player at the border before the boundary transfer could ever fire |
-| `border-proximity-blocks` | 0–512 | `48` | How close to the border a player must be before their chunk radius is shrunk |
-| `near-border-chunk-radius` | 1–32 | `3` | The chunk-cache radius sent to a near-border player. Vanilla's default view distance is typically 10, so this keeps roughly a 7-chunk strip of the neighbouring server from being loaded on the client |
 | `entity-sweep-interval-ticks` | 0–1200 | `20` | How often the shell just outside the region is swept for entities. `0` disables the sweep (spawn/load prevention still applies) |
 | `entity-sweep-shell-blocks` | 1–256 | `64` | How far outside the region the sweep reaches, in blocks |
 

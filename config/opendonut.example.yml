@@ -342,9 +342,9 @@ border-particles:
 # spawn or load past the border, no blocks can be broken, used or placed
 # there, an entity pushed across the border is rubber-banded back inside
 # (nothing is destroyed), and a player can never be more than
-# max-overshoot-blocks past the border even under lag. Players near the
-# border also get a shrunk chunk radius, so their client does not load the
-# neighbouring server's world.
+# max-overshoot-blocks past the border even under lag. The client simply
+# sees the neighbouring seed-identical terrain across the border, the way
+# it would see any distant land on a single server.
 #
 # This is a safety invariant of the region model, so it is on by default and
 # runs even when transfers are disabled. Set enabled: false only while
@@ -358,13 +358,6 @@ border-particles:
 #   # player at the border before the boundary transfer could ever fire (the
 #   # validator reports CONTAINMENT_OVERSHOOT_BELOW_MARGIN in that case).
 #   max-overshoot-blocks: 2
-#
-#   # How close to the border a player must be before their chunk-cache radius
-#   # is shrunk, in blocks.
-#   border-proximity-blocks: 48
-#
-#   # The chunk-cache radius sent to a near-border player (1-32 chunks).
-#   near-border-chunk-radius: 3
 #
 #   # How often the shell just outside the region is swept for entities, in
 #   # ticks. 0 disables the sweep; spawn/load prevention still applies.

@@ -81,8 +81,7 @@ final class ConfigParser {
 			"enabled", "authority", "clock", "report-interval-seconds", "sync-interval-seconds",
 			"log-divergence-ticks");
 	private static final Set<String> CONTAINMENT_KEYS = Set.of(
-			"enabled", "max-overshoot-blocks", "border-proximity-blocks", "near-border-chunk-radius",
-			"entity-sweep-interval-ticks", "entity-sweep-shell-blocks");
+			"enabled", "max-overshoot-blocks", "entity-sweep-interval-ticks", "entity-sweep-shell-blocks");
 	private static final Set<String> CHAT_KEYS = Set.of("enabled");
 
 	private final ValidationResult.Collector issues;
@@ -551,10 +550,6 @@ final class ConfigParser {
 		Boolean enabled = yaml.readBoolean(entries, "enabled", "containment", settings.enabled());
 		Integer maxOvershoot = yaml.readInt(entries, "max-overshoot-blocks", "containment",
 				settings.maxOvershootBlocks(), false);
-		Integer proximity = yaml.readInt(entries, "border-proximity-blocks", "containment",
-				settings.borderProximityBlocks(), false);
-		Integer nearRadius = yaml.readInt(entries, "near-border-chunk-radius", "containment",
-				settings.nearBorderChunkRadius(), false);
 		Integer sweepInterval = yaml.readInt(entries, "entity-sweep-interval-ticks", "containment",
 				settings.entitySweepIntervalTicks(), false);
 		Integer sweepShell = yaml.readInt(entries, "entity-sweep-shell-blocks", "containment",
@@ -562,8 +557,7 @@ final class ConfigParser {
 		yaml.reportUnknownKeys(entries, "containment", CONTAINMENT_KEYS, policy);
 
 		try {
-			return new ContainmentSettings(enabled, maxOvershoot, proximity, nearRadius, sweepInterval,
-					sweepShell);
+			return new ContainmentSettings(enabled, maxOvershoot, sweepInterval, sweepShell);
 		} catch (IllegalArgumentException e) {
 			yaml.report(IssueCode.INVALID_VALUE, "containment", YamlAccess.lineOf(mapping), e.getMessage());
 			return settings;

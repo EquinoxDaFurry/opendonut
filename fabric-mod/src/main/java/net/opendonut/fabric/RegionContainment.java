@@ -8,7 +8,6 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -69,13 +68,6 @@ final class RegionContainment {
 	private final ContainmentSettings settings;
 	private final RegionBounds bounds;
 	private final Logger logger;
-
-	/**
-	 * The chunk-cache radius last sent to each player, so the packet is only sent when containment's wish
-	 * changes. {@code null} means "never shrunk" — the client runs at the server default, which vanilla
-	 * already told it during login.
-	 */
-	private final Map<UUID, Integer> sentChunkRadius = new HashMap<>();
 
 	private long lastDenyLogMillis;
 	private long playersClamped;
@@ -181,10 +173,9 @@ final class RegionContainment {
 	 */
 	void tick(MinecraftServer server) {
 		int maxOvershoot = settings.maxOvershootBlocks();
-		int defaultRadius = server.getPlayerList().getViewDistance();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			try {
-				tickPlayer(player, maxOvershoot, defaultRadius);
+				tickPlayer(player, maxOvershoot);
 			} catch (RuntimeException e) {
 				// One player's problem must never stop the containment of everybody else.
 				logger.error("OpenDonut: containment failed for {}: {}",
@@ -197,7 +188,7 @@ final class RegionContainment {
 		}
 	}
 
-	private void tickPlayer(ServerPlayer player, int maxOvershoot, int defaultRadius) {
+	private void tickPlayer(ServerPlayer player, int maxOvershoot) {
 		BlockPos pos = player.blockPosition();
 		int blockX = pos.getX();
 		int blockZ = pos.getZ();
@@ -220,27 +211,6 @@ final class RegionContainment {
 			}
 		}
 
-		// Chunk radius: near the border the client keeps only a small radius, so it does not load and keep
-		// the world outside the region. The packet is sent only when containment's wish changes from what
-		// the client was last told: a repeated packet — or one that merely restates the server default —
-		// makes the client re-evaluate its whole chunk map, and a client whose own video settings differ
-		// from the server's view distance would otherwise be reset EVERY TICK, leaving a frozen square of
-		// chunks around the join position and void everywhere else. Vanilla starts every client at the
-		// server default, so "never shrunk" means "already at the default" and needs no packet.
-		int desiredRadius = borderDistance(bounds, blockX, blockZ) <= settings.borderProximityBlocks()
-				? settings.nearBorderChunkRadius()
-				: defaultRadius;
-		UUID playerId = player.getUUID();
-		Integer lastSent = sentChunkRadius.get(playerId);
-		if (lastSent == null) {
-			if (desiredRadius >= defaultRadius) {
-				return;
-			}
-		} else if (lastSent == desiredRadius) {
-			return;
-		}
-		player.connection.send(new ClientboundSetChunkCacheRadiusPacket(desiredRadius));
-		sentChunkRadius.put(playerId, desiredRadius);
 	}
 
 	/**
@@ -266,25 +236,6 @@ final class RegionContainment {
 				contain(entity);
 			}
 		}
-	}
-
-	/**
-	 * A player joined: forget any stale chunk-radius state so the first tick starts from "at the server
-	 * default", which is what vanilla's login already established.
-	 *
-	 * @param player the player
-	 */
-	void onPlayerJoin(ServerPlayer player) {
-		sentChunkRadius.remove(player.getUUID());
-	}
-
-	/**
-	 * A player disconnected: drop their chunk-radius state.
-	 *
-	 * @param player the player
-	 */
-	void onPlayerDisconnect(ServerPlayer player) {
-		sentChunkRadius.remove(player.getUUID());
 	}
 
 	/**

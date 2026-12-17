@@ -396,8 +396,6 @@ class ConfigLoaderTest {
 			OpenDonutConfig defaults = load(VALID).config().orElseThrow();
 			assertTrue(defaults.containment().enabled());
 			assertEquals(2, defaults.containment().maxOvershootBlocks());
-			assertEquals(48, defaults.containment().borderProximityBlocks());
-			assertEquals(3, defaults.containment().nearBorderChunkRadius());
 			assertEquals(20, defaults.containment().entitySweepIntervalTicks());
 			assertEquals(64, defaults.containment().entitySweepShellBlocks());
 
@@ -405,13 +403,11 @@ class ConfigLoaderTest {
 					containment:
 					  enabled: false
 					  max-overshoot-blocks: 5
-					  near-border-chunk-radius: 2
 					chat:
 					  enabled: true
 					""").config().orElseThrow();
 			assertFalse(custom.containment().enabled());
 			assertEquals(5, custom.containment().maxOvershootBlocks());
-			assertEquals(2, custom.containment().nearBorderChunkRadius());
 			assertTrue(custom.chat().enabled());
 		}
 
